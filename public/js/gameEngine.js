@@ -38,6 +38,84 @@
   // 11 evenly distributed action/task tiles on non-snake/non-ladder tiles
   const ACTION_TILES = Object.freeze([5, 10, 15, 20, 25, 30, 36, 40, 47, 52, 57]);
 
+  // 8 evenly distributed mission tiles (小任務格) on non-overlapping tiles
+  const MISSION_TILES = Object.freeze([7, 13, 19, 28, 32, 39, 49, 54]);
+
+  // 5 mission reward cards (獎勵卡)
+  const REWARD_CARDS = Object.freeze([
+    Object.freeze({
+      id: 'next_x2',
+      title: '下回合擲骰數 ×2',
+      icon: '✖️2',
+      color: '#0288D1',
+      timing: 'next_turn',
+      description: '下一回合擲出的骰子點數將乘以 2 倍前進！'
+    }),
+    Object.freeze({
+      id: 'forward_5',
+      title: '前進 5 格',
+      icon: '🚀',
+      color: '#2E7D32',
+      timing: 'immediate',
+      description: '立即向前衝刺 5 格！（超過第 60 格仍依規則倒退）'
+    }),
+    Object.freeze({
+      id: 'choose_dice',
+      title: '下回合可選擇擲骰數字',
+      icon: '🎯',
+      color: '#7B1FA2',
+      timing: 'next_turn',
+      description: '下一回合可直接自選 1～6 任意骰子點數！'
+    }),
+    Object.freeze({
+      id: 'applause',
+      title: '獲得掌聲鼓勵',
+      icon: '👏',
+      color: '#F57C00',
+      timing: 'immediate',
+      description: '全場熱烈掌聲鼓勵！你的表現太棒了！'
+    }),
+    Object.freeze({
+      id: 'next_x3',
+      title: '下回合擲骰數 ×3',
+      icon: '🔥×3',
+      color: '#D81B60',
+      timing: 'next_turn',
+      description: '下一回合擲出的骰子點數將乘以 3 倍大步前進！'
+    })
+  ]);
+
+  // 3 mission penalty cards (未能成功卡)
+  const PENALTY_CARDS = Object.freeze([
+    Object.freeze({
+      id: 'back_5',
+      title: '後退五步',
+      icon: '⏪',
+      color: '#C62828',
+      steps: 5,
+      timing: 'immediate',
+      description: '哎呀！往後退 5 步，下次一定成功！'
+    }),
+    Object.freeze({
+      id: 'back_3',
+      title: '後退三步',
+      icon: '↩️',
+      color: '#E65100',
+      steps: 3,
+      timing: 'immediate',
+      description: '小小失誤！往後退 3 步，繼續加油！'
+    }),
+    Object.freeze({
+      id: 'back_1',
+      title: '後退一步',
+      icon: '👣',
+      color: '#F9A825',
+      steps: 1,
+      timing: 'immediate',
+      description: '差一點點！往後退 1 步，馬上追回來！'
+    })
+  ]);
+
   // 6 high-contrast player colors
   const PLAYER_COLORS = Object.freeze([
     Object.freeze({ id: 'red', name: '活力紅', hex: '#E53935' }),
@@ -206,6 +284,27 @@
     };
   }
 
+  /**
+   * Computes step-by-step backward path, clamped at tile 1.
+   */
+  function computeBackwardPath(startTile, steps) {
+    const start = clampTile(startTile);
+    const totalSteps = Math.max(0, Math.floor(Number(steps) || 0));
+    let current = start;
+    const path = [];
+
+    for (let i = 0; i < totalSteps; i++) {
+      if (current <= 1) break;
+      current -= 1;
+      path.push(current);
+    }
+
+    return {
+      path,
+      finalTile: current
+    };
+  }
+
   function resolveAvatar(input, fallbackIndex) {
     if (input && typeof input === 'object') {
       const byId = AVATARS.find(a => a.id === input.id);
@@ -259,7 +358,9 @@
       position: clampTile(src.position !== undefined ? src.position : 1),
       amulets: Math.max(0, Math.floor(Number(src.amulets) || 0)),
       frozen: Boolean(src.frozen),
-      hitchhikeTargetId: typeof src.hitchhikeTargetId === 'string' && src.hitchhikeTargetId ? src.hitchhikeTargetId : null
+      hitchhikeTargetId: typeof src.hitchhikeTargetId === 'string' && src.hitchhikeTargetId ? src.hitchhikeTargetId : null,
+      diceMultiplier: Math.max(1, Math.floor(Number(src.diceMultiplier) || 1)),
+      canChooseDice: Boolean(src.canChooseDice)
     };
   }
 
@@ -304,6 +405,7 @@
       lastDice: null,
       pendingMove: null,
       activeCard: null,
+      activeMission: null,
       pendingSnake: null,
       lastEvent: null,
       winnerId: null,
@@ -333,6 +435,7 @@
   function advanceTurn(state) {
     state.pendingMove = null;
     state.activeCard = null;
+    state.activeMission = null;
     state.pendingSnake = null;
     state.turnStage = 'waiting_roll';
 
@@ -374,25 +477,26 @@
     player.position = clampTile(pm.landingTile);
 
     // Trigger any players hitchhiking on this player's turn
+    const hitchhikeSteps = pm.effectiveSteps || pm.roll;
     const hitchhikeMoves = [];
     for (let i = 0; i < next.players.length; i++) {
       const follower = next.players[i];
       if (follower.id !== player.id && follower.hitchhikeTargetId === player.id) {
         const followerFrom = follower.position;
-        const fMove = computeMovePath(followerFrom, pm.roll);
+        const fMove = computeMovePath(followerFrom, hitchhikeSteps);
         follower.position = fMove.finalTile;
         follower.hitchhikeTargetId = null;
         hitchhikeMoves.push({
           playerId: follower.id,
           from: followerFrom,
           to: fMove.finalTile,
-          steps: pm.roll,
+          steps: hitchhikeSteps,
           path: fMove.path,
           bounced: fMove.bounced
         });
         appendLog(
           next,
-          `🚗 ${follower.avatar} ${follower.name} 搭上 ${player.name} 的順風車，前進 ${pm.roll} 步（第 ${followerFrom} 格 → 第 ${fMove.finalTile} 格）！`,
+          `🚗 ${follower.avatar} ${follower.name} 搭上 ${player.name} 的順風車，前進 ${hitchhikeSteps} 步（第 ${followerFrom} 格 → 第 ${fMove.finalTile} 格）！`,
           'hitchhike'
         );
       }
@@ -510,6 +614,29 @@
       return next;
     }
 
+    // 4.5. Check mission tile (小任務格)
+    if (MISSION_TILES.includes(player.position)) {
+      next.turnStage = 'resolving_mission';
+      next.activeMission = {
+        playerId: player.id,
+        tile: player.position,
+        status: 'pending',
+        card: null
+      };
+      appendLog(
+        next,
+        `🎯 ${player.avatar} ${player.name} 踏上第 ${player.position} 格「小任務」格！等待挑戰結果…`,
+        'mission'
+      );
+      next.lastEvent = {
+        type: 'mission_triggered',
+        playerId: player.id,
+        tile: player.position,
+        hitchhikeMoves
+      };
+      return next;
+    }
+
     // 5. Check if any hitchhiker reached tile 60
     const winningHitchhiker = hitchhikeMoves.find(m => m.to === TOTAL_TILES);
     if (winningHitchhiker) {
@@ -564,6 +691,7 @@
           next.winnerId = null;
           next.pendingMove = null;
           next.activeCard = null;
+          next.activeMission = null;
           next.pendingSnake = null;
           next.turnStage = 'waiting_roll';
         }
@@ -587,7 +715,9 @@
               position: raw.position !== undefined ? raw.position : prev.position,
               amulets: raw.amulets !== undefined ? raw.amulets : prev.amulets,
               frozen: raw.frozen !== undefined ? raw.frozen : prev.frozen,
-              hitchhikeTargetId: raw.hitchhikeTargetId !== undefined ? raw.hitchhikeTargetId : prev.hitchhikeTargetId
+              hitchhikeTargetId: raw.hitchhikeTargetId !== undefined ? raw.hitchhikeTargetId : prev.hitchhikeTargetId,
+              diceMultiplier: raw.diceMultiplier !== undefined ? raw.diceMultiplier : prev.diceMultiplier,
+              canChooseDice: raw.canChooseDice !== undefined ? raw.canChooseDice : prev.canChooseDice
             },
             existingIndex
           );
@@ -609,7 +739,9 @@
             position: 1,
             amulets: 0,
             frozen: false,
-            hitchhikeTargetId: null
+            hitchhikeTargetId: null,
+            diceMultiplier: 1,
+            canChooseDice: false
           },
           next.players.length
         );
@@ -645,14 +777,17 @@
           next.turnStage = 'waiting_roll';
           next.pendingMove = null;
           next.activeCard = null;
+          next.activeMission = null;
           next.pendingSnake = null;
         } else if (
           (next.pendingMove && next.pendingMove.playerId === removeId) ||
           (next.activeCard && next.activeCard.playerId === removeId) ||
+          (next.activeMission && next.activeMission.playerId === removeId) ||
           (next.pendingSnake && next.pendingSnake.playerId === removeId)
         ) {
           next.pendingMove = null;
           next.activeCard = null;
+          next.activeMission = null;
           next.pendingSnake = null;
           next.turnStage = 'waiting_roll';
         }
@@ -679,7 +814,9 @@
           position: 1,
           amulets: 0,
           frozen: false,
-          hitchhikeTargetId: null
+          hitchhikeTargetId: null,
+          diceMultiplier: 1,
+          canChooseDice: false
         }));
         next.phase = 'playing';
         next.currentTurnIndex = 0;
@@ -687,6 +824,7 @@
         next.lastDice = null;
         next.pendingMove = null;
         next.activeCard = null;
+        next.activeMission = null;
         next.pendingSnake = null;
         next.winnerId = null;
         next.logs = [];
@@ -712,7 +850,9 @@
             position: 1,
             amulets: 0,
             frozen: false,
-            hitchhikeTargetId: null
+            hitchhikeTargetId: null,
+            diceMultiplier: 1,
+            canChooseDice: false
           }));
           next.phase = (!toLobby && next.players.length >= MIN_PLAYERS) ? 'playing' : 'lobby';
         }
@@ -722,6 +862,7 @@
         next.lastDice = null;
         next.pendingMove = null;
         next.activeCard = null;
+        next.activeMission = null;
         next.pendingSnake = null;
         next.winnerId = null;
         next.logs = [];
@@ -755,18 +896,37 @@
         }
 
         let roll;
+        let usedChooseDice = false;
         if (action.forcedRoll !== undefined && action.forcedRoll !== null) {
           const forced = Math.floor(Number(action.forcedRoll));
           roll = Math.max(1, Math.min(6, Number.isFinite(forced) ? forced : 1));
+          if (currentPlayer.canChooseDice) {
+            currentPlayer.canChooseDice = false;
+          }
+        } else if (currentPlayer.canChooseDice && action.chosenRoll !== undefined && action.chosenRoll !== null) {
+          const chosen = Math.floor(Number(action.chosenRoll));
+          roll = Math.max(1, Math.min(6, Number.isFinite(chosen) ? chosen : 1));
+          currentPlayer.canChooseDice = false;
+          usedChooseDice = true;
         } else {
+          if (currentPlayer.canChooseDice) {
+            currentPlayer.canChooseDice = false;
+          }
           roll = Math.floor(Math.random() * 6) + 1;
         }
 
-        const move = computeMovePath(currentPlayer.position, roll);
+        const multiplier = Math.max(1, Math.floor(Number(currentPlayer.diceMultiplier) || 1));
+        const effectiveSteps = roll * multiplier;
+        currentPlayer.diceMultiplier = 1;
+
+        const move = computeMovePath(currentPlayer.position, effectiveSteps);
         next.lastDice = roll;
         next.pendingMove = {
           playerId: currentPlayer.id,
           roll,
+          multiplier,
+          effectiveSteps,
+          usedChooseDice,
           from: currentPlayer.position,
           path: move.path,
           landingTile: move.finalTile,
@@ -775,16 +935,21 @@
         };
         next.turnStage = 'waiting_move';
 
+        const rollLead = usedChooseDice
+          ? `🎯 ${currentPlayer.avatar} ${currentPlayer.name} 自選骰數 ${roll} 點`
+          : `🎲 ${currentPlayer.avatar} ${currentPlayer.name} 擲出 ${roll} 點`;
+        const multText = multiplier > 1 ? `（×${multiplier} ＝ 前進 ${effectiveSteps} 格）` : '';
+
         if (move.bounced) {
           appendLog(
             next,
-            `🎲 ${currentPlayer.avatar} ${currentPlayer.name} 擲出 ${roll} 點！超過第 60 格多出 ${move.overflow} 步，倒退至第 ${move.finalTile} 格。`,
+            `${rollLead}${multText}！超過第 60 格多出 ${move.overflow} 步，倒退至第 ${move.finalTile} 格。`,
             'roll'
           );
         } else {
           appendLog(
             next,
-            `🎲 ${currentPlayer.avatar} ${currentPlayer.name} 擲出 ${roll} 點（第 ${currentPlayer.position} 格 → 第 ${move.finalTile} 格）。`,
+            `${rollLead}${multText}（第 ${currentPlayer.position} 格 → 第 ${move.finalTile} 格）。`,
             'roll'
           );
         }
@@ -793,6 +958,9 @@
           type: 'dice_rolled',
           playerId: currentPlayer.id,
           roll,
+          multiplier,
+          effectiveSteps,
+          usedChooseDice,
           from: currentPlayer.position,
           landingTile: move.finalTile,
           path: move.path,
@@ -1055,6 +1223,294 @@
         }
       }
 
+      case 'CHOOSE_MISSION_OUTCOME': {
+        if (
+          next.phase !== 'playing' ||
+          next.turnStage !== 'resolving_mission' ||
+          !next.activeMission ||
+          next.activeMission.status !== 'pending'
+        ) {
+          return next;
+        }
+        const { playerId, tile } = next.activeMission;
+        if (action.playerId && action.playerId !== playerId) return next;
+        const player = next.players.find(p => p.id === playerId);
+        if (!player) {
+          advanceTurn(next);
+          return next;
+        }
+
+        const success = Boolean(action.success);
+        const pool = success ? REWARD_CARDS : PENALTY_CARDS;
+        let drawn = null;
+        if (action.forcedCardId) {
+          drawn = pool.find(c => c.id === action.forcedCardId) || null;
+        }
+        if (!drawn) {
+          drawn = pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        const cardCopy = { ...drawn };
+        next.activeMission = {
+          playerId,
+          tile,
+          status: success ? 'reward_drawn' : 'penalty_drawn',
+          card: cardCopy
+        };
+
+        if (success) {
+          appendLog(
+            next,
+            `🎁 ${player.avatar} ${player.name} 小任務挑戰成功！抽到獎勵卡「${cardCopy.icon} ${cardCopy.title}」！`,
+            'mission'
+          );
+        } else {
+          appendLog(
+            next,
+            `💪 ${player.avatar} ${player.name} 小任務未能成功，抽到「${cardCopy.icon} ${cardCopy.title}」！`,
+            'mission'
+          );
+        }
+
+        next.lastEvent = {
+          type: success ? 'mission_reward_drawn' : 'mission_penalty_drawn',
+          playerId: player.id,
+          tile,
+          success,
+          card: cardCopy
+        };
+        return next;
+      }
+
+      case 'APPLY_MISSION_CARD': {
+        if (
+          next.phase !== 'playing' ||
+          next.turnStage !== 'resolving_mission' ||
+          !next.activeMission ||
+          !next.activeMission.card ||
+          (next.activeMission.status !== 'reward_drawn' && next.activeMission.status !== 'penalty_drawn')
+        ) {
+          return next;
+        }
+        const { playerId, card } = next.activeMission;
+        if (action.playerId && action.playerId !== playerId) return next;
+        const player = next.players.find(p => p.id === playerId);
+        if (!player) {
+          advanceTurn(next);
+          return next;
+        }
+
+        next.activeMission = null;
+
+        switch (card.id) {
+          case 'next_x2': {
+            player.diceMultiplier = 2;
+            appendLog(next, `✖️2 ${player.avatar} ${player.name} 獲得「下回合擲骰數 ×2」獎勵加成！`, 'mission');
+            next.lastEvent = {
+              type: 'mission_buff_applied',
+              cardId: 'next_x2',
+              playerId: player.id,
+              diceMultiplier: 2
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          case 'next_x3': {
+            player.diceMultiplier = 3;
+            appendLog(next, `🔥×3 ${player.avatar} ${player.name} 獲得「下回合擲骰數 ×3」超級獎勵加成！`, 'mission');
+            next.lastEvent = {
+              type: 'mission_buff_applied',
+              cardId: 'next_x3',
+              playerId: player.id,
+              diceMultiplier: 3
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          case 'choose_dice': {
+            player.canChooseDice = true;
+            appendLog(next, `🎯 ${player.avatar} ${player.name} 獲得「下回合可選擇擲骰數字」獎勵能力！`, 'mission');
+            next.lastEvent = {
+              type: 'mission_buff_applied',
+              cardId: 'choose_dice',
+              playerId: player.id,
+              canChooseDice: true
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          case 'applause': {
+            appendLog(next, `👏 全場熱烈掌聲鼓勵 ${player.avatar} ${player.name}！表現太棒了！`, 'mission');
+            next.lastEvent = {
+              type: 'applause',
+              cardId: 'applause',
+              playerId: player.id
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          case 'forward_5': {
+            const from = player.position;
+            const move = computeMovePath(from, 5);
+            player.position = move.finalTile;
+
+            if (move.bounced) {
+              appendLog(
+                next,
+                `🚀 ${player.avatar} ${player.name} 發動獎勵「前進 5 格」！超過第 60 格多出 ${move.overflow} 步，倒退至第 ${move.finalTile} 格。`,
+                'mission'
+              );
+            } else {
+              appendLog(
+                next,
+                `🚀 ${player.avatar} ${player.name} 發動獎勵「前進 5 格」（第 ${from} 格 → 第 ${move.finalTile} 格）！`,
+                'mission'
+              );
+            }
+
+            // 1. Check win at tile 60
+            if (player.position === TOTAL_TILES) {
+              next.phase = 'finished';
+              next.winnerId = player.id;
+              next.turnStage = 'waiting_roll';
+              appendLog(next, `🏆 恭喜 ${player.avatar} ${player.name} 憑藉獎勵衝刺抵達第 ${TOTAL_TILES} 格，贏得勝利！`, 'win');
+              next.lastEvent = {
+                type: 'game_won',
+                viaMission: true,
+                cardId: 'forward_5',
+                direction: 'forward',
+                playerId: player.id,
+                from,
+                path: move.path,
+                to: TOTAL_TILES,
+                tile: TOTAL_TILES,
+                bounced: move.bounced
+              };
+              return next;
+            }
+
+            // 2. Check ladder
+            const ladder = LADDERS.find(l => l.from === player.position);
+            if (ladder) {
+              const ladderFrom = player.position;
+              player.position = ladder.to;
+              appendLog(next, `🪜 ${player.avatar} ${player.name} 順勢爬上梯子！從第 ${ladderFrom} 格登上第 ${ladder.to} 格！`, 'ladder');
+              next.lastEvent = {
+                type: 'mission_move',
+                cardId: 'forward_5',
+                direction: 'forward',
+                playerId: player.id,
+                from,
+                path: move.path,
+                landingTile: ladderFrom,
+                to: player.position,
+                bounced: move.bounced,
+                extraJump: { type: 'ladder', id: ladder.id, from: ladder.from, to: ladder.to }
+              };
+              advanceTurn(next);
+              return next;
+            }
+
+            // 3. Check snake
+            const snake = SNAKES.find(s => s.from === player.position);
+            if (snake) {
+              if (player.amulets > 0) {
+                next.turnStage = 'resolving_snake_shield';
+                next.pendingSnake = {
+                  playerId: player.id,
+                  snake: { id: snake.id, from: snake.from, to: snake.to }
+                };
+                appendLog(
+                  next,
+                  `🐍 ${player.avatar} ${player.name} 衝刺後踩到第 ${snake.from} 格的蛇！持有 ${player.amulets} 張 🛡️ 護身符貼紙，可選擇抵銷。`,
+                  'snake_shield'
+                );
+                next.lastEvent = {
+                  type: 'mission_move',
+                  cardId: 'forward_5',
+                  direction: 'forward',
+                  playerId: player.id,
+                  from,
+                  path: move.path,
+                  to: snake.from,
+                  bounced: move.bounced,
+                  snakeShieldPrompt: true,
+                  snake: { id: snake.id, from: snake.from, to: snake.to },
+                  amulets: player.amulets
+                };
+                return next;
+              }
+
+              const snakeFrom = player.position;
+              player.position = snake.to;
+              appendLog(next, `🐍 哎呀！${player.avatar} ${player.name} 衝刺後踩到第 ${snakeFrom} 格的蛇，滑回第 ${snake.to} 格！`, 'snake');
+              next.lastEvent = {
+                type: 'mission_move',
+                cardId: 'forward_5',
+                direction: 'forward',
+                playerId: player.id,
+                from,
+                path: move.path,
+                landingTile: snakeFrom,
+                to: player.position,
+                bounced: move.bounced,
+                extraJump: { type: 'snake', id: snake.id, from: snake.from, to: snake.to }
+              };
+              advanceTurn(next);
+              return next;
+            }
+
+            next.lastEvent = {
+              type: 'mission_move',
+              cardId: 'forward_5',
+              direction: 'forward',
+              playerId: player.id,
+              from,
+              path: move.path,
+              to: move.finalTile,
+              bounced: move.bounced
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          case 'back_5':
+          case 'back_3':
+          case 'back_1': {
+            const steps = Math.max(1, Math.floor(Number(card.steps) || 1));
+            const from = player.position;
+            const back = computeBackwardPath(from, steps);
+            player.position = back.finalTile;
+            appendLog(
+              next,
+              `${card.icon} ${player.avatar} ${player.name} 套用「${card.title}」，從第 ${from} 格後退至第 ${back.finalTile} 格。`,
+              'mission'
+            );
+            next.lastEvent = {
+              type: 'mission_move',
+              cardId: card.id,
+              direction: 'backward',
+              playerId: player.id,
+              steps,
+              from,
+              path: back.path,
+              to: back.finalTile
+            };
+            advanceTurn(next);
+            return next;
+          }
+
+          default: {
+            advanceTurn(next);
+            return next;
+          }
+        }
+      }
+
       default:
         return next;
     }
@@ -1069,6 +1525,9 @@
     LADDERS,
     SNAKES,
     ACTION_TILES,
+    MISSION_TILES,
+    REWARD_CARDS,
+    PENALTY_CARDS,
     PLAYER_COLORS,
     AVATARS,
     CARDS,
@@ -1076,6 +1535,7 @@
     tileToPercent,
     percentToTile,
     computeMovePath,
+    computeBackwardPath,
     createInitialState,
     applyAction,
     advanceTurn,

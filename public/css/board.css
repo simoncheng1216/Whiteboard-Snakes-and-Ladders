@@ -147,8 +147,13 @@
 }
 
 .board-tile.is-action {
-  background: linear-gradient(145deg, rgba(254, 249, 195, 0.72) 0%, rgba(204, 251, 241, 0.74) 100%);
-  box-shadow: inset 0 0 0 1.5px rgba(13, 148, 136, 0.35);
+  background: linear-gradient(145deg, rgba(254, 240, 138, 0.72) 0%, rgba(153, 246, 228, 0.78) 100%);
+  box-shadow: inset 0 0 0 2px rgba(13, 148, 136, 0.56);
+}
+
+.board-tile.is-mission {
+  background: linear-gradient(145deg, rgba(233, 213, 255, 0.88) 0%, rgba(254, 205, 211, 0.88) 100%);
+  box-shadow: inset 0 0 0 2px rgba(147, 51, 234, 0.56);
 }
 
 .board-tile.is-danger-snake {
@@ -198,6 +203,10 @@
   color: #0f766e;
 }
 
+.board-tile.is-mission .board-tile-num {
+  color: #7e22ce;
+}
+
 /* Special Tile Badges */
 .board-tile-badge {
   position: absolute;
@@ -229,11 +238,52 @@
   box-shadow: 0 2px 6px rgba(180, 83, 9, 0.35);
 }
 
+.board-tile-badge.badge-action,
+.board-tile-badge.badge-mission {
+  position: static;
+  transform: none;
+  align-self: end;
+  justify-self: center;
+  margin-bottom: clamp(4px, calc(var(--tile-size) * 0.065), 8px);
+  flex-direction: column;
+  gap: 1px;
+  padding: clamp(3px, calc(var(--tile-size) * 0.04), 5px) clamp(6px, calc(var(--tile-size) * 0.095), 11px);
+  border-radius: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.96);
+  font-size: clamp(12px, calc(var(--tile-size) * 0.17), 18px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: 0.02em;
+  z-index: 3;
+}
+
 .board-tile-badge.badge-action {
-  background: rgba(255, 255, 255, 0.88);
-  color: #0f766e;
-  border: 1px solid rgba(13, 148, 136, 0.35);
-  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.12);
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  color: #ffffff;
+  box-shadow:
+    0 3px 8px rgba(15, 118, 110, 0.34),
+    0 1px 2px rgba(15, 23, 42, 0.18);
+}
+
+.board-tile-badge.badge-mission {
+  background: linear-gradient(135deg, #9333ea 0%, #db2777 100%);
+  color: #ffffff;
+  box-shadow:
+    0 3px 8px rgba(147, 51, 234, 0.34),
+    0 1px 2px rgba(15, 23, 42, 0.18);
+}
+
+.board-badge-icon {
+  font-size: clamp(14px, calc(var(--tile-size) * 0.21), 23px);
+  line-height: 1;
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.22));
+}
+
+.board-badge-text {
+  font-size: clamp(12px, calc(var(--tile-size) * 0.17), 18px);
+  font-weight: 800;
+  line-height: 1.08;
+  white-space: nowrap;
 }
 
 /* Subtle micro-tags at bottom-right of ladder base / snake head (rendered above SVG inside locked layer) */
@@ -330,10 +380,11 @@
   left: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 10.5px;
   font-weight: 600;
   color: #64748b;
+  white-space: nowrap;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -342,7 +393,8 @@
 .board-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -393,13 +445,19 @@
   color: #ffffff;
   font-size: clamp(8px, calc(var(--tile-size) * 0.11), 11px);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
   border: 1.5px solid #ffffff;
   pointer-events: none;
-  animation: boardDotPop 0.35s ease backwards;
+  animation: boardDotPop 0.3s ease backwards;
+}
+
+.board-path-dot.is-two-digit {
+  font-size: clamp(7px, calc(var(--tile-size) * 0.095), 9.5px);
+  letter-spacing: -0.04em;
 }
 
 .board-path-dot.is-bounce-peak {
@@ -409,11 +467,13 @@
   border-radius: 999px;
   font-size: clamp(8px, calc(var(--tile-size) * 0.115), 11px);
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+  z-index: 2;
 }
 
 .board-path-dot.is-bounce-step {
-  background: rgba(245, 158, 11, 0.92);
+  background: rgba(245, 158, 11, 0.94);
   box-shadow: 0 2px 6px rgba(217, 119, 6, 0.45);
+  z-index: 1;
 }
 
 @keyframes boardDotPop {
@@ -759,6 +819,31 @@
   border-color: #0d9488;
   background: #ccfbf1;
   color: #0f766e;
+}
+
+.board-token-mini-badge.badge-multiplier {
+  border-color: #ea580c;
+  background: #fff7ed;
+  color: #c2410c;
+  padding: 0 3px;
+}
+
+.board-token-mini-badge.badge-choose-dice {
+  border-color: #9333ea;
+  background: #faf5ff;
+  color: #7e22ce;
+}
+
+.board-token.is-crowded .board-token-badges {
+  top: -6px;
+  right: -6px;
+}
+
+.board-token.is-crowded .board-token-mini-badge {
+  min-width: 11px;
+  height: 11px;
+  font-size: 7.5px;
+  padding: 0 1.5px;
 }
 
 /* Remote Drag Floating Tag */

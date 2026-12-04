@@ -42,6 +42,20 @@
 
   const CARDS = Engine.CARDS || [];
 
+  const REWARD_CARDS = Engine.REWARD_CARDS || [
+    { id: 'next_x2', title: '下回合擲骰數 ×2', icon: '✖️2', color: '#0288D1', timing: 'next_turn', description: '下一回合擲出的骰子點數將乘以 2 倍前進！' },
+    { id: 'forward_5', title: '前進 5 格', icon: '🚀', color: '#2E7D32', timing: 'immediate', description: '立即向前衝刺 5 格！（超過第 60 格仍依規則倒退）' },
+    { id: 'choose_dice', title: '下回合可選擇擲骰數字', icon: '🎯', color: '#7B1FA2', timing: 'next_turn', description: '下一回合可直接自選 1～6 任意骰子點數！' },
+    { id: 'applause', title: '獲得掌聲鼓勵', icon: '👏', color: '#F57C00', timing: 'immediate', description: '全場熱烈掌聲鼓勵！你的表現太棒了！' },
+    { id: 'next_x3', title: '下回合擲骰數 ×3', icon: '🔥×3', color: '#D81B60', timing: 'next_turn', description: '下一回合擲出的骰子點數將乘以 3 倍大步前進！' }
+  ];
+
+  const PENALTY_CARDS = Engine.PENALTY_CARDS || [
+    { id: 'back_5', title: '後退五步', icon: '⏪', color: '#C62828', steps: 5, description: '哎呀！往後退 5 步，下次一定成功！' },
+    { id: 'back_3', title: '後退三步', icon: '↩️', color: '#E65100', steps: 3, description: '小小失誤！往後退 3 步，繼續加油！' },
+    { id: 'back_1', title: '後退一步', icon: '👣', color: '#F9A825', steps: 1, description: '差一點點！往後退 1 步，馬上追回來！' }
+  ];
+
   /* ========================================================================
      Synthesized Web Audio Sound Engine (Zero external audio files)
      ======================================================================== */
@@ -138,6 +152,49 @@
     cardFlip() {
       this.tone(440, 0, 0.09, 'sine', 0.07, 660);
       this.tone(660, 0.09, 0.2, 'triangle', 0.09, 880);
+    }
+
+    missionAlert() {
+      this.tone(587.33, 0, 0.1, 'triangle', 0.09);
+      this.tone(880, 0.1, 0.18, 'triangle', 0.1);
+    }
+
+    penaltyBack() {
+      this.tone(440, 0, 0.12, 'triangle', 0.08, 330);
+      this.tone(330, 0.12, 0.16, 'triangle', 0.08, 220);
+    }
+
+    applause() {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      // Cheerful rhythmic claps using short bandpass-filtered noise bursts + sparkle chimes
+      const clapTimes = [0, 0.09, 0.18, 0.28, 0.36, 0.45, 0.54, 0.64, 0.74, 0.85, 0.96];
+      const bufferSize = Math.floor(ctx.sampleRate * 0.055);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.32));
+      }
+      clapTimes.forEach((offset, idx) => {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1100 + (idx % 3) * 320;
+        filter.Q.value = 1.4;
+        const gain = ctx.createGain();
+        const start = ctx.currentTime + offset;
+        gain.gain.setValueAtTime(0.16, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.055);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(start);
+      });
+      // Sparkle chime overlay
+      [523.25, 659.25, 783.99, 1046.5].forEach((n, idx) => {
+        this.tone(n, 0.08 + idx * 0.09, 0.24, 'sine', 0.08);
+      });
     }
 
     victory() {
@@ -259,6 +316,8 @@
     turnTileBadge: document.getElementById('turn-tile-badge'),
     turnColorDot: document.getElementById('turn-color-dot'),
     turnPlayerName: document.getElementById('turn-player-name'),
+    buffBanner: document.getElementById('buff-banner'),
+    chooseDicePanel: document.getElementById('choose-dice-panel'),
     diceBtn: document.getElementById('dice-btn'),
     diceFace: document.getElementById('dice-face'),
     turnGuidance: document.getElementById('turn-guidance'),
@@ -292,6 +351,23 @@
     cardModalDesc: document.getElementById('card-modal-desc'),
     cardInteractiveArea: document.getElementById('card-interactive-area'),
 
+    // Mission modal (🎯 小任務)
+    modalMission: document.getElementById('modal-mission'),
+    missionStagePending: document.getElementById('mission-stage-pending'),
+    missionPlayerAvatar: document.getElementById('mission-player-avatar'),
+    missionPlayerName: document.getElementById('mission-player-name'),
+    btnMissionSuccess: document.getElementById('btn-mission-success'),
+    btnMissionFail: document.getElementById('btn-mission-fail'),
+    missionStageCard: document.getElementById('mission-stage-card'),
+    missionCardFlipInner: document.getElementById('mission-card-flip-inner'),
+    missionCardHeader: document.getElementById('mission-card-header'),
+    missionOutcomePill: document.getElementById('mission-outcome-pill'),
+    missionTimingTag: document.getElementById('mission-timing-tag'),
+    missionCardIcon: document.getElementById('mission-card-icon'),
+    missionCardTitle: document.getElementById('mission-card-title'),
+    missionCardDesc: document.getElementById('mission-card-desc'),
+    btnApplyMissionCard: document.getElementById('btn-apply-mission-card'),
+
     // Snake Shield modal
     modalSnakeShield: document.getElementById('modal-snake-shield'),
     snakeShieldDesc: document.getElementById('snake-shield-desc'),
@@ -313,6 +389,8 @@
     btnCloseRules: document.getElementById('btn-close-rules'),
     btnRulesOk: document.getElementById('btn-rules-ok'),
     rulesCardsGrid: document.getElementById('rules-cards-grid'),
+    rulesRewardCardsGrid: document.getElementById('rules-reward-cards-grid'),
+    rulesPenaltyCardsGrid: document.getElementById('rules-penalty-cards-grid'),
 
     // Toast
     toastContainer: document.getElementById('toast-container')
@@ -330,6 +408,7 @@
     isRollingAnim: false,
     isMovingAnim: false,
     shownCardKey: null,
+    shownMissionKey: null,
     selectedCardTargetId: null,
     qaTimerInterval: null,
     qaSecondsLeft: 30,
@@ -406,8 +485,26 @@
     renderActivityLog(newState);
 
     syncActionCardModal(newState);
+    syncMissionModal(newState);
     syncSnakeShieldModal(newState);
     syncVictoryModal(newState);
+  }
+
+  function spawnApplauseBurst() {
+    const layer = document.createElement('div');
+    layer.className = 'applause-burst';
+    const emojis = ['👏', '🎉', '✨', '🌟', '👏', '🥳'];
+    for (let i = 0; i < 18; i += 1) {
+      const span = document.createElement('span');
+      span.className = 'applause-emoji';
+      span.textContent = emojis[i % emojis.length];
+      span.style.left = `${6 + Math.random() * 88}%`;
+      span.style.animationDelay = `${Math.random() * 0.45}s`;
+      span.style.animationDuration = `${1.1 + Math.random() * 0.7}s`;
+      layer.appendChild(span);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 2200);
   }
 
   function handleStateEventsAndSFX(prevState, nextState) {
@@ -423,6 +520,37 @@
 
     if (nextState.phase === 'finished' && prevState.phase !== 'finished') {
       sfx.victory();
+      return;
+    }
+
+    if (evType === 'applause') {
+      sfx.applause();
+      spawnApplauseBurst();
+      showToast('👏 全場掌聲鼓勵！表現太棒了！', 'applause');
+      return;
+    }
+
+    if (evType === 'mission_move' && ev) {
+      if (ev.direction === 'backward') {
+        sfx.penaltyBack();
+      } else {
+        sfx.ladderClimb();
+      }
+      if (
+        !appState.isMovingAnim &&
+        board &&
+        typeof board.animatePath === 'function' &&
+        Array.isArray(ev.path) &&
+        ev.path.length > 0
+      ) {
+        let extraJump = null;
+        if (ev.ladder && ev.ladder.to) {
+          extraJump = { type: 'ladder', from: ev.ladder.from, to: ev.ladder.to };
+        } else if (ev.snake && ev.snake.to && nextState.turnStage !== 'resolving_snake_shield') {
+          extraJump = { type: 'snake', from: ev.snake.from, to: ev.snake.to };
+        }
+        board.animatePath(ev.playerId, ev.path, extraJump);
+      }
       return;
     }
 
@@ -448,6 +576,17 @@
 
     if (evType.includes('snake') || evType.includes('slide')) {
       sfx.snakeSlide();
+      return;
+    }
+
+    if (nextState.turnStage === 'resolving_mission') {
+      const prevStatus = prevState.activeMission && prevState.activeMission.status;
+      const nextStatus = nextState.activeMission && nextState.activeMission.status;
+      if (prevState.turnStage !== 'resolving_mission') {
+        sfx.missionAlert();
+      } else if (prevStatus === 'pending' && (nextStatus === 'reward_drawn' || nextStatus === 'penalty_drawn')) {
+        sfx.cardFlip();
+      }
       return;
     }
 
@@ -493,6 +632,8 @@
       dom.turnTileBadge.textContent = '第 1 格';
       dom.turnGuidance.textContent = '請先設定 2～6 位小朋友即可開局！';
       dom.bounceCallout.classList.add('hidden');
+      dom.buffBanner.classList.add('hidden');
+      dom.chooseDicePanel.classList.add('hidden');
       dom.btnRollDice.classList.remove('hidden');
       dom.btnRollDice.disabled = true;
       dom.btnAutoMove.classList.add('hidden');
@@ -521,6 +662,9 @@
 
     dom.bounceCallout.classList.add('hidden');
     dom.bounceCallout.textContent = '';
+    dom.buffBanner.classList.add('hidden');
+    dom.buffBanner.className = 'buff-banner hidden';
+    dom.chooseDicePanel.classList.add('hidden');
 
     if (state.phase === 'finished') {
       const winner = players.find((p) => p.id === state.winnerId) || currentPlayer;
@@ -543,22 +687,58 @@
     }
 
     if (stage === 'waiting_roll') {
-      dom.turnGuidance.textContent = `輪到 ${currentPlayer.name} 擲骰子！點擊左側骰子或下方按鈕`;
+      const mult = Number(currentPlayer.diceMultiplier) || 1;
+      const canChoose = Boolean(currentPlayer.canChooseDice);
+      const locked = appState.isRollingAnim || appState.isMovingAnim;
+
+      if (mult > 1) {
+        dom.buffBanner.textContent =
+          mult >= 3
+            ? `🔥 獎勵加成：本回合點數 ×${mult}！`
+            : `✨ 獎勵加成：本回合點數 ×${mult}！`;
+        dom.buffBanner.classList.remove('hidden');
+        if (mult === 2) dom.buffBanner.classList.add('buff-x2');
+      }
+
+      if (canChoose) {
+        dom.chooseDicePanel.classList.remove('hidden');
+        dom.chooseDicePanel.querySelectorAll('.choose-dice-btn').forEach((btn) => {
+          btn.disabled = locked;
+        });
+        dom.turnGuidance.textContent = `🎯 ${currentPlayer.name} 可直接選擇 1～6 點（或點骰子隨機擲）`;
+      } else {
+        dom.turnGuidance.textContent = `輪到 ${currentPlayer.name} 擲骰子！點擊左側骰子或下方按鈕`;
+      }
+
       dom.btnRollDice.classList.remove('hidden');
-      dom.btnRollDice.disabled = appState.isRollingAnim || appState.isMovingAnim;
+      dom.btnRollDice.disabled = locked;
       dom.btnAutoMove.classList.add('hidden');
-      dom.diceBtn.disabled = appState.isRollingAnim || appState.isMovingAnim;
+      dom.diceBtn.disabled = locked;
       dom.diceBtn.classList.add('can-roll');
     } else if (stage === 'waiting_move' && pm) {
-      dom.turnGuidance.textContent = `擲出 ${pm.roll} 點！請拖曳棋子到第 ${pm.landingTile} 格（或點目標格）`;
+      const mult = Number(pm.multiplier) || 1;
+      const effSteps = pm.effectiveSteps || pm.roll * mult;
+      if (mult > 1) {
+        dom.turnGuidance.textContent = `擲出 ${pm.roll} 點 × ${mult} ＝ 前進 ${effSteps} 格！請拖曳棋子至第 ${pm.landingTile} 格`;
+      } else if (pm.usedChooseDice) {
+        dom.turnGuidance.textContent = `🎯 自選 ${pm.roll} 點！請拖曳棋子至第 ${pm.landingTile} 格（或點目標格）`;
+      } else {
+        dom.turnGuidance.textContent = `擲出 ${pm.roll} 點！請拖曳棋子到第 ${pm.landingTile} 格（或點目標格）`;
+      }
       if (pm.bounced) {
-        const overflow = pm.overflow || Math.max(1, (pm.from + pm.roll) - 60);
+        const overflow = pm.overflow || Math.max(1, (pm.from + effSteps) - 60);
         dom.bounceCallout.textContent = `⚡ 超過終點 60！多出 ${overflow} 步往回倒退至第 ${pm.landingTile} 格！`;
         dom.bounceCallout.classList.remove('hidden');
       }
       dom.btnRollDice.classList.add('hidden');
       dom.btnAutoMove.classList.remove('hidden');
       dom.btnAutoMove.disabled = appState.isMovingAnim;
+      dom.diceBtn.disabled = true;
+      dom.diceBtn.classList.remove('can-roll');
+    } else if (stage === 'resolving_mission') {
+      dom.turnGuidance.textContent = `🎯 ${currentPlayer.name} 正在進行小任務挑戰…`;
+      dom.btnRollDice.classList.add('hidden');
+      dom.btnAutoMove.classList.add('hidden');
       dom.diceBtn.disabled = true;
       dom.diceBtn.classList.remove('can-roll');
     } else if (stage === 'resolving_card') {
@@ -606,6 +786,14 @@
           const target = players.find((other) => other.id === p.hitchhikeTargetId);
           const targetName = target ? target.name : '隊友';
           stickers.push(`<span class="status-sticker sticker-hitch" title="跟隨目標下次前進">🚗 順風車→${escapeHtml(targetName)}</span>`);
+        }
+        if (Number(p.diceMultiplier) === 2) {
+          stickers.push('<span class="status-sticker sticker-mult2" title="下回合擲骰點數 ×2">✖️2 下回合×2</span>');
+        } else if (Number(p.diceMultiplier) >= 3) {
+          stickers.push(`<span class="status-sticker sticker-mult3" title="下回合擲骰點數 ×${p.diceMultiplier}">🔥×${p.diceMultiplier} 下回合×${p.diceMultiplier}</span>`);
+        }
+        if (p.canChooseDice) {
+          stickers.push('<span class="status-sticker sticker-choose" title="下回合可自選 1～6 骰數">🎯 自選骰數</span>');
         }
 
         const rowClasses = ['roster-card'];
@@ -658,6 +846,7 @@
         else if (text.includes('護身符') && (text.includes('抵銷') || text.includes('擋下') || text.includes('🛡️'))) cls += ' log-shield';
         else if (text.includes('梯子') || text.includes('爬上') || text.includes('🪜')) cls += ' log-ladder';
         else if (text.includes('蛇') || text.includes('滑落') || text.includes('滑回') || text.includes('🐍')) cls += ' log-snake';
+        else if (text.includes('小任務') || text.includes('獎勵卡') || text.includes('未能成功') || text.includes('掌聲') || text.includes('🎯')) cls += ' log-mission';
         else if (text.includes('抽到') || text.includes('任務卡') || text.includes('🃏') || text.includes('交換')) cls += ' log-card';
 
         return `
@@ -673,7 +862,7 @@
   /* ========================================================================
      Gameplay Actions: Roll Dice, Auto/Click Move, Token Drag/Drop
      ======================================================================== */
-  async function handleRollDice() {
+  async function handleRollDice(chosenRoll) {
     const state = appState.gameState;
     if (!state || state.phase !== 'playing' || state.turnStage !== 'waiting_roll') return;
     if (appState.isRollingAnim || appState.isMovingAnim) return;
@@ -683,12 +872,21 @@
 
     dom.btnRollDice.disabled = true;
     dom.diceBtn.disabled = true;
+    dom.chooseDicePanel.querySelectorAll('.choose-dice-btn').forEach((b) => {
+      b.disabled = true;
+    });
+
+    const isChosen = typeof chosenRoll === 'number' && chosenRoll >= 1 && chosenRoll <= 6;
+    const action = {
+      type: 'ROLL_DICE',
+      playerId: currentPlayer.id
+    };
+    if (isChosen) {
+      action.chosenRoll = chosenRoll;
+    }
 
     try {
-      const resultState = await sync.dispatch({
-        type: 'ROLL_DICE',
-        playerId: currentPlayer.id
-      });
+      const resultState = await sync.dispatch(action);
       const rollVal = (resultState && resultState.lastDice) || (appState.gameState && appState.gameState.lastDice) || 1;
       await playDiceTumbleAnimation(rollVal);
       if (appState.gameState) {
@@ -1084,6 +1282,180 @@
   }
 
   /* ========================================================================
+     Mission Tile Modal (🎯 小任務 + 5 獎勵卡 / 3 未能成功卡)
+     ======================================================================== */
+  function syncMissionModal(state) {
+    if (state.phase !== 'playing' || state.turnStage !== 'resolving_mission' || !state.activeMission) {
+      if (!dom.modalMission.classList.contains('hidden')) {
+        dom.modalMission.classList.add('hidden');
+        dom.missionCardFlipInner.classList.remove('is-revealed');
+        appState.shownMissionKey = null;
+      }
+      return;
+    }
+
+    const mission = state.activeMission;
+    const player =
+      (state.players || []).find((p) => p.id === mission.playerId) ||
+      state.players[state.currentTurnIndex];
+    const card = mission.card || null;
+    const key = `${mission.playerId}_${mission.tile}_${mission.status}_${card ? card.id : 'none'}`;
+
+    if (appState.shownMissionKey === key && !dom.modalMission.classList.contains('hidden')) {
+      return;
+    }
+    appState.shownMissionKey = key;
+
+    if (mission.status === 'pending' || !card) {
+      // Stage 1: Super clean title 🎯 小任務 + player pill + Success / Fail buttons
+      const colorHex = player ? resolveColorHex(player.color) : '#2563eb';
+      dom.missionPlayerAvatar.textContent = player ? resolveAvatarEmoji(player.avatar) : '🎯';
+      dom.missionPlayerAvatar.style.background = colorHex;
+      dom.missionPlayerName.textContent = player ? player.name : '玩家';
+
+      dom.btnMissionSuccess.disabled = false;
+      dom.btnMissionFail.disabled = false;
+
+      dom.missionStagePending.classList.remove('hidden');
+      dom.missionStageCard.classList.add('hidden');
+      dom.missionCardFlipInner.classList.remove('is-revealed');
+      dom.modalMission.classList.remove('hidden');
+      return;
+    }
+
+    // Stage 2: 3D Flip Reveal of Reward Card or Penalty Card
+    const isReward = mission.status === 'reward_drawn';
+    const isNextTurn =
+      card.timing === 'next_turn' ||
+      card.id === 'next_x2' ||
+      card.id === 'next_x3' ||
+      card.id === 'choose_dice';
+
+    dom.missionCardHeader.style.background = card.color || (isReward ? '#2E7D32' : '#C62828');
+    dom.missionOutcomePill.textContent = isReward ? '🎁 挑戰成功！獲得獎勵卡' : '💪 任務失敗！未能成功卡';
+    dom.missionTimingTag.textContent = isNextTurn ? '⏳ 下一回合生效' : '⚡ 立即生效';
+    dom.missionCardIcon.textContent = card.icon || (isReward ? '🎁' : '👣');
+    dom.missionCardTitle.textContent = card.title || '小任務結果';
+    dom.missionCardDesc.textContent = card.description || '';
+
+    let btnText = '✨ 確認套用';
+    if (card.id === 'forward_5') btnText = '🚀 確認前進 5 格';
+    else if (card.id === 'applause') btnText = '👏 收下掌聲鼓勵';
+    else if (card.id === 'back_5' || card.id === 'back_3' || card.id === 'back_1') {
+      btnText = `👣 確認後退 ${card.steps || ''} 步`;
+    } else if (isNextTurn) {
+      btnText = '✨ 確認套用（下回合生效）';
+    }
+    dom.btnApplyMissionCard.textContent = btnText;
+    dom.btnApplyMissionCard.disabled = false;
+
+    dom.missionStagePending.classList.add('hidden');
+    dom.missionStageCard.classList.remove('hidden');
+    dom.missionCardFlipInner.classList.remove('is-revealed');
+    dom.modalMission.classList.remove('hidden');
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        dom.missionCardFlipInner.classList.add('is-revealed');
+      });
+    });
+  }
+
+  async function handleMissionOutcome(success) {
+    const state = appState.gameState;
+    if (!state || !state.activeMission || state.activeMission.status !== 'pending') return;
+    dom.btnMissionSuccess.disabled = true;
+    dom.btnMissionFail.disabled = true;
+    sfx.click();
+    try {
+      await sync.dispatch({
+        type: 'CHOOSE_MISSION_OUTCOME',
+        playerId: state.activeMission.playerId,
+        success: Boolean(success)
+      });
+    } catch (err) {
+      showToast('處理小任務失敗：' + (err.message || err), 'error');
+      dom.btnMissionSuccess.disabled = false;
+      dom.btnMissionFail.disabled = false;
+    }
+  }
+
+  async function handleApplyMissionCard() {
+    const state = appState.gameState;
+    if (!state || !state.activeMission || !state.activeMission.card) return;
+    if (appState.isMovingAnim) return;
+
+    const mission = state.activeMission;
+    const card = mission.card;
+    const player = (state.players || []).find((p) => p.id === mission.playerId);
+
+    dom.btnApplyMissionCard.disabled = true;
+    sfx.click();
+
+    // Hide modal first so player can clearly watch any forward/backward hop animation
+    dom.modalMission.classList.add('hidden');
+    dom.missionCardFlipInner.classList.remove('is-revealed');
+
+    try {
+      // Smooth pre-commit hop animation for immediate movement cards (forward_5 or back_1/3/5)
+      if (player && board && typeof board.animatePath === 'function') {
+        let animPath = null;
+        let extraJump = null;
+        let isBackward = false;
+
+        if (card.id === 'forward_5' && typeof Engine.computeMovePath === 'function') {
+          const move = Engine.computeMovePath(player.position, 5);
+          animPath = move.path;
+          const ladder = (Engine.LADDERS || []).find((l) => l.from === move.finalTile);
+          const snake = (Engine.SNAKES || []).find((s) => s.from === move.finalTile);
+          if (ladder) {
+            extraJump = { type: 'ladder', from: ladder.from, to: ladder.to };
+          } else if (snake && player.amulets <= 0) {
+            extraJump = { type: 'snake', from: snake.from, to: snake.to };
+          }
+        } else if (
+          (card.id === 'back_5' || card.id === 'back_3' || card.id === 'back_1') &&
+          typeof Engine.computeBackwardPath === 'function'
+        ) {
+          isBackward = true;
+          const back = Engine.computeBackwardPath(player.position, card.steps || 1);
+          animPath = back.path;
+        }
+
+        if (Array.isArray(animPath) && animPath.length > 0) {
+          appState.isMovingAnim = true;
+          const hopTimers = [];
+          animPath.forEach((_, idx) => {
+            hopTimers.push(
+              setTimeout(() => (isBackward ? sfx.stepHop(Math.max(0, 5 - idx)) : sfx.stepHop(idx)), idx * 160)
+            );
+          });
+          if (extraJump) {
+            hopTimers.push(
+              setTimeout(
+                () => (extraJump.type === 'ladder' ? sfx.ladderClimb() : sfx.snakeSlide()),
+                animPath.length * 160 + 90
+              )
+            );
+          }
+          await board.animatePath(player.id, animPath, extraJump);
+          hopTimers.forEach(clearTimeout);
+        }
+      }
+
+      await sync.dispatch({
+        type: 'APPLY_MISSION_CARD',
+        playerId: mission.playerId
+      });
+    } catch (err) {
+      showToast('套用任務卡失敗：' + (err.message || err), 'error');
+    } finally {
+      appState.isMovingAnim = false;
+      if (appState.gameState) renderTurnAndDice(appState.gameState);
+    }
+  }
+
+  /* ========================================================================
      Snake Amulet Shield Modal
      ======================================================================== */
   function syncSnakeShieldModal(state) {
@@ -1365,15 +1737,26 @@
      Rules Modal Population
      ======================================================================== */
   function populateRulesCardsGrid() {
-    dom.rulesCardsGrid.innerHTML = CARDS.map((c) => `
-      <div class="rule-card-mini" style="border-left-color:${c.color || '#2563eb'}">
-        <span class="rule-card-icon">${escapeHtml(c.icon || '🃏')}</span>
-        <div>
-          <div class="rule-card-title">${escapeHtml(c.title)}</div>
-          <div class="rule-card-desc">${escapeHtml(c.description)}</div>
-        </div>
-      </div>
-    `).join('');
+    const renderCards = (list, defaultColor) =>
+      list
+        .map((c) => `
+          <div class="rule-card-mini" style="border-left-color:${c.color || defaultColor}">
+            <span class="rule-card-icon">${escapeHtml(c.icon || '🃏')}</span>
+            <div>
+              <div class="rule-card-title">${escapeHtml(c.title)}</div>
+              <div class="rule-card-desc">${escapeHtml(c.description)}</div>
+            </div>
+          </div>
+        `)
+        .join('');
+
+    dom.rulesCardsGrid.innerHTML = renderCards(CARDS, '#2563eb');
+    if (dom.rulesRewardCardsGrid) {
+      dom.rulesRewardCardsGrid.innerHTML = renderCards(REWARD_CARDS, '#2E7D32');
+    }
+    if (dom.rulesPenaltyCardsGrid) {
+      dom.rulesPenaltyCardsGrid.innerHTML = renderCards(PENALTY_CARDS, '#C62828');
+    }
   }
 
   /* ========================================================================
@@ -1429,9 +1812,22 @@
     dom.btnReset.addEventListener('click', handleResetGame);
 
     // Dice & Move
-    dom.diceBtn.addEventListener('click', handleRollDice);
-    dom.btnRollDice.addEventListener('click', handleRollDice);
+    dom.diceBtn.addEventListener('click', () => handleRollDice());
+    dom.btnRollDice.addEventListener('click', () => handleRollDice());
     dom.btnAutoMove.addEventListener('click', handleAnimatedCompleteMove);
+
+    // Next-turn reward: 1–6 choose dice buttons
+    if (dom.chooseDicePanel) {
+      dom.chooseDicePanel.querySelectorAll('.choose-dice-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const num = Number(btn.dataset.roll);
+          if (num >= 1 && num <= 6) {
+            sfx.click();
+            handleRollDice(num);
+          }
+        });
+      });
+    }
 
     // Keyboard shortcut: Space to roll when no modal open
     document.addEventListener('keydown', (e) => {
@@ -1441,6 +1837,7 @@
       const anyModalOpen =
         !dom.modalLobby.classList.contains('hidden') ||
         !dom.modalCard.classList.contains('hidden') ||
+        !dom.modalMission.classList.contains('hidden') ||
         !dom.modalSnakeShield.classList.contains('hidden') ||
         !dom.modalVictory.classList.contains('hidden') ||
         !dom.modalRules.classList.contains('hidden');
@@ -1458,6 +1855,11 @@
     dom.btnResetDefaults.addEventListener('click', handleResetDefaultDrafts);
     dom.btnAddLocalPlayer.addEventListener('click', addLocalPlayerSeat);
     dom.btnStartLocal.addEventListener('click', startLocalGameFromLobby);
+
+    // Mission modal actions
+    dom.btnMissionSuccess.addEventListener('click', () => handleMissionOutcome(true));
+    dom.btnMissionFail.addEventListener('click', () => handleMissionOutcome(false));
+    dom.btnApplyMissionCard.addEventListener('click', handleApplyMissionCard);
 
     // Snake Shield actions
     dom.btnUseAmulet.addEventListener('click', () => resolveSnakeShield(true));

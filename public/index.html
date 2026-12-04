@@ -75,6 +75,20 @@
             </div>
           </div>
 
+          <div id="buff-banner" class="buff-banner hidden" role="status"></div>
+
+          <div id="choose-dice-panel" class="choose-dice-panel hidden">
+            <div class="choose-dice-label">🎯 獎勵發動！請點選本回合想走的點數：</div>
+            <div class="choose-dice-grid" role="group" aria-label="自選骰子點數">
+              <button type="button" class="choose-dice-btn" data-roll="1">1</button>
+              <button type="button" class="choose-dice-btn" data-roll="2">2</button>
+              <button type="button" class="choose-dice-btn" data-roll="3">3</button>
+              <button type="button" class="choose-dice-btn" data-roll="4">4</button>
+              <button type="button" class="choose-dice-btn" data-roll="5">5</button>
+              <button type="button" class="choose-dice-btn" data-roll="6">6</button>
+            </div>
+          </div>
+
           <div class="dice-stage">
             <button id="dice-btn" class="dice-3d" type="button" aria-label="點擊擲骰子" title="點擊擲骰子 (空白鍵)">
               <div id="dice-face" class="dice-face face-1" data-value="1">
@@ -205,6 +219,58 @@
   </div>
 
   <!-- =========================================================
+       MODAL 2B: Mission Tile Modal (🎯 小任務 + 獎勵卡/未能成功卡)
+       ========================================================= -->
+  <div id="modal-mission" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mission-modal-title">
+    <!-- Stage 1: Pending Outcome (Clean title + Success / Fail buttons) -->
+    <div id="mission-stage-pending" class="modal-card modal-compact modal-mission-pending">
+      <div class="mission-player-pill">
+        <span id="mission-player-avatar" class="mission-player-avatar">🐱</span>
+        <span id="mission-player-name">玩家</span>
+      </div>
+      <h2 id="mission-modal-title" class="mission-pending-title">🎯 小任務</h2>
+      <div class="mission-outcome-actions">
+        <button id="btn-mission-success" class="btn btn-success btn-lg btn-block" type="button">
+          ✅ 挑戰成功
+        </button>
+        <button id="btn-mission-fail" class="btn btn-warning btn-lg btn-block" type="button">
+          😅 任務失敗
+        </button>
+      </div>
+    </div>
+
+    <!-- Stage 2: 3D Flip Revealed Reward / Penalty Card -->
+    <div id="mission-stage-card" class="card-flip-scene hidden">
+      <div id="mission-card-flip-inner" class="card-flip-inner">
+        <div class="card-face card-face-back">
+          <div class="card-back-pattern">
+            <span class="card-back-icon">🎯</span>
+            <span class="card-back-label">抽取任務結果卡中…</span>
+          </div>
+        </div>
+
+        <div class="card-face card-face-front">
+          <div id="mission-card-header" class="card-modal-header">
+            <div class="mission-card-badges">
+              <span id="mission-outcome-pill" class="card-drawer-pill">🎁 挑戰成功！獲得獎勵卡</span>
+              <span id="mission-timing-tag" class="mission-timing-tag">⚡ 立即生效</span>
+            </div>
+            <div id="mission-card-icon" class="card-big-icon">🚀</div>
+            <h2 id="mission-card-title" class="card-modal-title">前進 5 格</h2>
+          </div>
+
+          <div class="card-modal-body">
+            <p id="mission-card-desc" class="card-modal-desc"></p>
+            <button id="btn-apply-mission-card" class="btn btn-primary btn-lg btn-block" type="button">
+              ✨ 確認套用
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
        MODAL 3: Snake Amulet Shield Modal
        ========================================================= -->
   <div id="modal-snake-shield" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="snake-shield-title">
@@ -297,6 +363,21 @@
           <h3>🃏 11 個功能格（✨ 抽卡）＆ 7 張隨機任務卡</h3>
           <p class="rules-cards-intro">停在標有「抽卡」的 11 個功能格（5, 10, 15, 20, 25, 30, 36, 40, 47, 52, 57）時，將隨機抽出以下 7 張任務卡之一：</p>
           <div id="rules-cards-grid" class="rules-cards-grid"></div>
+        </div>
+
+        <div class="rules-cards-section rules-mission-section">
+          <h3>🎯 8 個小任務格（5 張獎勵卡 ＆ 3 張未能成功卡）</h3>
+          <p class="rules-cards-intro">停在標有「🎯 小任務」的 8 個格子（7, 13, 19, 28, 32, 39, 49, 54）時，完成現場挑戰可點「✅ 挑戰成功」抽獎勵卡，否則點「😅 任務失敗」抽未能成功卡：</p>
+
+          <div class="rules-mission-group">
+            <h4 class="rules-mission-subheading rules-reward-heading">🎁 挑戰成功：5 張獎勵卡</h4>
+            <div id="rules-reward-cards-grid" class="rules-cards-grid"></div>
+          </div>
+
+          <div class="rules-mission-group">
+            <h4 class="rules-mission-subheading rules-penalty-heading">💪 未能成功：3 張未能成功卡</h4>
+            <div id="rules-penalty-cards-grid" class="rules-cards-grid"></div>
+          </div>
         </div>
       </div>
 

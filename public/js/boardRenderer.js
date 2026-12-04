@@ -36,6 +36,7 @@
   ];
 
   const FALLBACK_ACTION_TILES = [5, 10, 15, 20, 25, 30, 36, 40, 47, 52, 57];
+  const FALLBACK_MISSION_TILES = [7, 13, 19, 28, 32, 39, 49, 54];
 
   const FALLBACK_COLORS = [
     { id: 'red', hex: '#E53935' },
@@ -216,12 +217,12 @@
         ladders: engine.LADDERS || FALLBACK_LADDERS,
         snakes: engine.SNAKES || FALLBACK_SNAKES,
         actionTiles: new Set(engine.ACTION_TILES || FALLBACK_ACTION_TILES),
+        missionTiles: new Set(engine.MISSION_TILES || FALLBACK_MISSION_TILES),
       };
     }
 
     _buildStaticBoard() {
       const cfg = this._getBoardConfig();
-      const ladderByFrom = new Map(cfg.ladders.map((l) => [l.from, l]));
       const snakeByFrom = new Map(cfg.snakes.map((s) => [s.from, s]));
 
       this.containerEl.innerHTML = '';
@@ -267,13 +268,14 @@
           const isStart = tileNum === 1;
           const isFinish = tileNum === cfg.total;
           const isAction = cfg.actionTiles.has(tileNum);
-          const ladder = ladderByFrom.get(tileNum);
+          const isMission = cfg.missionTiles.has(tileNum);
           const snake = snakeByFrom.get(tileNum);
           const isDangerSnake = Boolean(snake && snake.from >= 56);
 
           if (isStart) tileEl.classList.add('is-start');
           if (isFinish) tileEl.classList.add('is-finish');
           if (isAction) tileEl.classList.add('is-action');
+          if (isMission) tileEl.classList.add('is-mission');
           if (isDangerSnake) tileEl.classList.add('is-danger-snake');
 
           // Top-left tile number
@@ -291,7 +293,7 @@
             tileEl.appendChild(dirEl);
           }
 
-          // Special tile badges
+          // Special tile badges (Start & Finish stay on base tiles; Action & Mission elevate to hintsLayer above SVG)
           if (isStart) {
             const badge = document.createElement('span');
             badge.className = 'board-tile-badge badge-start';
@@ -301,11 +303,6 @@
             const badge = document.createElement('span');
             badge.className = 'board-tile-badge badge-finish';
             badge.textContent = '🏆 終點 60';
-            tileEl.appendChild(badge);
-          } else if (isAction) {
-            const badge = document.createElement('span');
-            badge.className = 'board-tile-badge badge-action';
-            badge.textContent = '✨ 抽卡';
             tileEl.appendChild(badge);
           }
 
@@ -320,9 +317,34 @@
       const svg = this._buildBoardSvg(cfg);
       lockedLayer.appendChild(svg);
 
-      // 1c. Elevated Non-Interactive Destination Hint Badges Layer (above SVG, still object-locked)
+      // 1c. Elevated Non-Interactive Badges & Destination Hints Layer (above SVG, still object-locked)
       const hintsLayer = document.createElement('div');
       hintsLayer.className = 'board-hints-layer';
+
+      for (const actionTile of cfg.actionTiles) {
+        const { col, row } = resolveTileToGrid(actionTile);
+        const badge = document.createElement('span');
+        badge.className = 'board-tile-badge badge-action';
+        badge.dataset.tile = String(actionTile);
+        badge.style.gridColumn = String(col + 1);
+        badge.style.gridRow = String(row + 1);
+        badge.innerHTML =
+          '<span class="board-badge-icon">✨</span> <span class="board-badge-text">抽卡</span>';
+        hintsLayer.appendChild(badge);
+      }
+
+      for (const missionTile of cfg.missionTiles) {
+        const { col, row } = resolveTileToGrid(missionTile);
+        const badge = document.createElement('span');
+        badge.className = 'board-tile-badge badge-mission';
+        badge.dataset.tile = String(missionTile);
+        badge.style.gridColumn = String(col + 1);
+        badge.style.gridRow = String(row + 1);
+        badge.innerHTML =
+          '<span class="board-badge-icon">🎯</span> <span class="board-badge-text">小任務</span>';
+        hintsLayer.appendChild(badge);
+      }
+
       for (const ladder of cfg.ladders) {
         const { col, row } = resolveTileToGrid(ladder.from);
         const hint = document.createElement('span');
@@ -367,6 +389,7 @@
         '<span class="board-legend-item">🪜 梯子前進</span>' +
         '<span class="board-legend-item">🐍 蛇滑退</span>' +
         '<span class="board-legend-item">✨ 功能抽卡</span>' +
+        '<span class="board-legend-item">🎯 小任務</span>' +
         '<span class="board-legend-item">🎯 剛好第60格獲勝</span>';
       frame.appendChild(legend);
 
@@ -1008,6 +1031,7 @@
 
       // Draw dotted SVG guide path connecting fromTile -> ... -> landingTile
       const fullRoute = [fromTile, ...path];
+      const bouncePeakIdx = bounced ? path.indexOf(60) : -1;
       if (fullRoute.length >= 2) {
         const pathSvg = createSvgEl('svg', {
           class: 'board-path-svg',
@@ -1015,31 +1039,75 @@
           preserveAspectRatio: 'none',
         });
 
-        const points = fullRoute.map((tile) => {
-          const pt = tileToSvgCenter(tile);
-          return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-        });
+        if (bounced && bouncePeakIdx >= 0) {
+          // Split forward leg (blue, shifted slightly up) & return leg (amber, shifted slightly down)
+          const forwardRoute = fullRoute.slice(0, bouncePeakIdx + 2);
+          const returnRoute = fullRoute.slice(bouncePeakIdx + 1);
 
-        pathSvg.appendChild(
-          createSvgEl('polyline', {
-            points: points.join(' '),
-            class: 'board-path-line' + (bounced ? ' is-bounced' : ''),
-          })
-        );
+          if (forwardRoute.length >= 2) {
+            const fwdPts = forwardRoute.map((tile) => {
+              const pt = tileToSvgCenter(tile);
+              return `${pt.x.toFixed(1)},${(pt.y - 6).toFixed(1)}`;
+            });
+            pathSvg.appendChild(
+              createSvgEl('polyline', {
+                points: fwdPts.join(' '),
+                class: 'board-path-line',
+              })
+            );
+          }
+
+          if (returnRoute.length >= 2) {
+            const retPts = returnRoute.map((tile) => {
+              const pt = tileToSvgCenter(tile);
+              return `${pt.x.toFixed(1)},${(pt.y + 8).toFixed(1)}`;
+            });
+            pathSvg.appendChild(
+              createSvgEl('polyline', {
+                points: retPts.join(' '),
+                class: 'board-path-line is-bounced',
+              })
+            );
+          }
+        } else {
+          const points = fullRoute.map((tile) => {
+            const pt = tileToSvgCenter(tile);
+            return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+          });
+          pathSvg.appendChild(
+            createSvgEl('polyline', {
+              points: points.join(' '),
+              class: 'board-path-line' + (bounced ? ' is-bounced' : ''),
+            })
+          );
+        }
+
         this._targetLayerEl.appendChild(pathSvg);
       }
 
-      // Draw numbered stepping-stone breadcrumbs along path
-      const bouncePeakIdx = bounced ? path.indexOf(60) : -1;
+      // Track tiles visited in both forward & return legs so bounce-back dots never stack
+      const returnTiles = new Set(
+        bounced && bouncePeakIdx >= 0 ? path.slice(bouncePeakIdx + 1) : []
+      );
+      const stepDelayMs = path.length > 0 ? Math.min(45, Math.floor(380 / path.length)) : 45;
+
+      // Draw numbered stepping-stone breadcrumbs along path (handles up to 18+ steps cleanly)
       path.forEach((tile, idx) => {
         const isLast = idx === path.length - 1;
         const isPeak = bounced && idx === bouncePeakIdx && !isLast;
         const isAfterBounce = bounced && bouncePeakIdx >= 0 && idx > bouncePeakIdx;
 
-        // Leave the landing tile itself clean for the target highlight ring
-        if (isLast && !isPeak) return;
+        // Leave the landing tile itself clean for the glowing target highlight ring
+        if ((isLast && !isPeak) || (tile === landingTile && !isPeak)) return;
 
         const pct = resolveTileToPercent(tile);
+        let topPct = pct.y;
+        if (bounced && !isPeak && returnTiles.has(tile)) {
+          // Separate forward vs. rebound step markers vertically on revisited tiles
+          topPct = isAfterBounce ? pct.y + 2.5 : pct.y - 2.3;
+        }
+
+        const stepNum = idx + 1;
         const dot = document.createElement('div');
         dot.className = 'board-path-dot';
         if (isPeak) {
@@ -1047,11 +1115,12 @@
           dot.textContent = '↩️ 60 彈回';
         } else {
           if (isAfterBounce) dot.classList.add('is-bounce-step');
-          dot.textContent = String(idx + 1);
+          if (stepNum >= 10) dot.classList.add('is-two-digit');
+          dot.textContent = String(stepNum);
         }
         dot.style.left = `${pct.x}%`;
-        dot.style.top = `${pct.y}%`;
-        dot.style.animationDelay = `${idx * 45}ms`;
+        dot.style.top = `${topPct}%`;
+        dot.style.animationDelay = `${idx * stepDelayMs}ms`;
         this._targetLayerEl.appendChild(dot);
       });
 
@@ -1164,10 +1233,22 @@
           labelEl.textContent = displayName;
         }
 
-        // Update mini status badges (amulet, frozen, hitchhike)
+        // Update mini status badges (multiplier, choose-dice, amulet, frozen, hitchhike)
         const badgesEl = tokenEl.querySelector('.board-token-badges');
         if (badgesEl) {
           badgesEl.innerHTML = '';
+          if (Number(player.diceMultiplier) > 1) {
+            const b = document.createElement('span');
+            b.className = 'board-token-mini-badge badge-multiplier';
+            b.textContent = `×${player.diceMultiplier}`;
+            badgesEl.appendChild(b);
+          }
+          if (player.canChooseDice === true) {
+            const b = document.createElement('span');
+            b.className = 'board-token-mini-badge badge-choose-dice';
+            b.textContent = '🎯';
+            badgesEl.appendChild(b);
+          }
           if (player.amulets > 0) {
             const b = document.createElement('span');
             b.className = 'board-token-mini-badge badge-amulet';
@@ -1429,6 +1510,7 @@
       this._animatingPlayers.set(playerId, tokenAnim);
 
       const steps = Array.isArray(path) ? path : [];
+      const hopMs = steps.length > 6 ? Math.max(85, Math.round(1350 / steps.length)) : 160;
 
       try {
         for (let i = 0; i < steps.length; i++) {
@@ -1443,7 +1525,7 @@
           const tileEl = this._tileEls.get(tile);
           if (tileEl) tileEl.classList.add('is-step-pulse');
 
-          await waitMs(160);
+          await waitMs(hopMs);
 
           if (tileEl) tileEl.classList.remove('is-step-pulse');
           tokenEl.classList.remove('is-hopping');
