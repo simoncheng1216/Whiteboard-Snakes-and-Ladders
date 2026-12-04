@@ -114,6 +114,11 @@
       this.tone(580, 0, 0.045, 'triangle', 0.06, 420);
     }
 
+    skipTurn() {
+      this.tone(520, 0, 0.06, 'sine', 0.07, 440);
+      this.tone(660, 0.065, 0.08, 'triangle', 0.065, 620);
+    }
+
     diceRoll() {
       const offsets = [0, 0.055, 0.11, 0.17, 0.24, 0.32, 0.41];
       offsets.forEach((t, i) => {
@@ -323,6 +328,7 @@
     turnGuidance: document.getElementById('turn-guidance'),
     bounceCallout: document.getElementById('bounce-callout'),
     btnRollDice: document.getElementById('btn-roll-dice'),
+    btnSkipTurn: document.getElementById('btn-skip-turn'),
     btnAutoMove: document.getElementById('btn-auto-move'),
     rosterCount: document.getElementById('roster-count'),
     rosterList: document.getElementById('roster-list'),
@@ -530,6 +536,16 @@
       return;
     }
 
+    if (evType === 'turn_skipped') {
+      sfx.skipTurn();
+      const skippedName =
+        (ev && ev.playerName) ||
+        ((nextState.players || []).find((p) => p.id === (ev && ev.playerId)) || {}).name ||
+        '玩家';
+      showToast(`⏭️ 已跳過 ${skippedName} 的本回合！`);
+      return;
+    }
+
     if (evType === 'mission_move' && ev) {
       if (ev.direction === 'backward') {
         sfx.penaltyBack();
@@ -636,6 +652,8 @@
       dom.chooseDicePanel.classList.add('hidden');
       dom.btnRollDice.classList.remove('hidden');
       dom.btnRollDice.disabled = true;
+      dom.btnSkipTurn.classList.add('hidden');
+      dom.btnSkipTurn.disabled = true;
       dom.btnAutoMove.classList.add('hidden');
       dom.diceBtn.disabled = true;
       dom.diceBtn.classList.remove('can-roll');
@@ -665,6 +683,8 @@
     dom.buffBanner.classList.add('hidden');
     dom.buffBanner.className = 'buff-banner hidden';
     dom.chooseDicePanel.classList.add('hidden');
+    dom.btnSkipTurn.classList.add('hidden');
+    dom.btnSkipTurn.disabled = true;
 
     if (state.phase === 'finished') {
       const winner = players.find((p) => p.id === state.winnerId) || currentPlayer;
@@ -680,6 +700,8 @@
       dom.turnGuidance.textContent = '請在設定視窗點擊「🚀 開始蛇棋遊戲」';
       dom.btnRollDice.classList.remove('hidden');
       dom.btnRollDice.disabled = true;
+      dom.btnSkipTurn.classList.add('hidden');
+      dom.btnSkipTurn.disabled = true;
       dom.btnAutoMove.classList.add('hidden');
       dom.diceBtn.disabled = true;
       dom.diceBtn.classList.remove('can-roll');
@@ -712,6 +734,8 @@
 
       dom.btnRollDice.classList.remove('hidden');
       dom.btnRollDice.disabled = locked;
+      dom.btnSkipTurn.classList.remove('hidden');
+      dom.btnSkipTurn.disabled = locked;
       dom.btnAutoMove.classList.add('hidden');
       dom.diceBtn.disabled = locked;
       dom.diceBtn.classList.add('can-roll');
@@ -871,6 +895,7 @@
     if (!currentPlayer) return;
 
     dom.btnRollDice.disabled = true;
+    dom.btnSkipTurn.disabled = true;
     dom.diceBtn.disabled = true;
     dom.chooseDicePanel.querySelectorAll('.choose-dice-btn').forEach((b) => {
       b.disabled = true;
@@ -894,6 +919,32 @@
       }
     } catch (err) {
       showToast('擲骰失敗：' + (err.message || err), 'error');
+      if (appState.gameState) renderTurnAndDice(appState.gameState);
+    }
+  }
+
+  async function handleSkipTurn() {
+    const state = appState.gameState;
+    if (!state || state.phase !== 'playing' || state.turnStage !== 'waiting_roll') return;
+    if (appState.isRollingAnim || appState.isMovingAnim) return;
+
+    const currentPlayer = state.players[state.currentTurnIndex];
+    if (!currentPlayer) return;
+
+    dom.btnRollDice.disabled = true;
+    dom.btnSkipTurn.disabled = true;
+    dom.diceBtn.disabled = true;
+    dom.chooseDicePanel.querySelectorAll('.choose-dice-btn').forEach((b) => {
+      b.disabled = true;
+    });
+
+    try {
+      await sync.dispatch({
+        type: 'SKIP_TURN',
+        playerId: currentPlayer.id
+      });
+    } catch (err) {
+      showToast('跳過回合失敗：' + (err.message || err), 'error');
       if (appState.gameState) renderTurnAndDice(appState.gameState);
     }
   }
@@ -1814,6 +1865,7 @@
     // Dice & Move
     dom.diceBtn.addEventListener('click', () => handleRollDice());
     dom.btnRollDice.addEventListener('click', () => handleRollDice());
+    dom.btnSkipTurn.addEventListener('click', handleSkipTurn);
     dom.btnAutoMove.addEventListener('click', handleAnimatedCompleteMove);
 
     // Next-turn reward: 1–6 choose dice buttons

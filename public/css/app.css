@@ -688,7 +688,29 @@ body {
 
 .turn-action-row {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.btn-roll-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 9px;
+}
+
+.btn-skip-turn {
+  flex: 0 0 auto;
+  padding: 7px 8px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+  background: #f8fafc;
+  border-color: var(--border-strong);
+}
+
+.btn-skip-turn:hover:not(:disabled) {
+  background: #eef2ff;
+  border-color: #94a3b8;
+  color: var(--text-main);
 }
 
 /* ==========================================================================

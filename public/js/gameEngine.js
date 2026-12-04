@@ -970,6 +970,26 @@
         return next;
       }
 
+      case 'SKIP_TURN': {
+        if (next.phase !== 'playing' || next.turnStage !== 'waiting_roll' || next.players.length < MIN_PLAYERS) {
+          return next;
+        }
+        const currentPlayer = next.players[next.currentTurnIndex];
+        if (!currentPlayer) return next;
+        if (action.playerId && action.playerId !== currentPlayer.id) {
+          return next;
+        }
+
+        appendLog(next, `⏭️ 已跳過 ${currentPlayer.name} 的本回合。`, 'skip');
+        next.lastEvent = {
+          type: 'turn_skipped',
+          playerId: currentPlayer.id,
+          playerName: currentPlayer.name
+        };
+        advanceTurn(next);
+        return next;
+      }
+
       case 'COMPLETE_MOVE': {
         if (next.phase !== 'playing' || next.turnStage !== 'waiting_move' || !next.pendingMove) {
           return next;
