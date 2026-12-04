@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🐍 線上協作白板蛇棋｜2–6人同屏互動桌遊</title>
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/board.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Compact Header (~52px) -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">🐍</span>
+          <h1 class="brand-title">線上協作白板蛇棋</h1>
+        </div>
+
+        <div class="lock-pill" tabindex="0" role="status" aria-label="白板物件已鎖定">
+          <span class="lock-icon">🔒</span>
+          <span class="lock-text">白板已鎖定（僅棋子與骰子可互動）</span>
+          <div class="lock-tooltip" role="tooltip">
+            <strong>物件鎖定防誤觸</strong>
+            <p>白板背景、60 個棋盤方格、5 座梯子與 6 條蛇皆已鎖定（不可選取或拖移），確保多位小朋友一起操作時不會誤拉底圖，僅玩家棋子與骰子可自由互動。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-bar-right">
+        <!-- Clean Static Local Mode Badge -->
+        <div class="room-pill room-pill-static" role="status">
+          <span class="mode-badge">👥 同屏 2–6 人</span>
+        </div>
+
+        <div class="header-actions">
+          <button id="btn-rules" class="btn btn-ghost" type="button" title="查看遊戲規則與 7 張功能卡">
+            📖 規則與卡牌
+          </button>
+          <button id="btn-sound" class="btn btn-ghost" type="button" aria-pressed="true" title="開關音效">
+            🔊 音效
+          </button>
+          <button id="btn-lobby" class="btn btn-ghost" type="button" title="設定參加者與棋子外觀">
+            👥 設定玩家
+          </button>
+          <button id="btn-reset" class="btn btn-ghost btn-danger-hover" type="button" title="重新開始本局遊戲">
+            🔄 重新開始
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 16:9 Two-Column Workspace -->
+    <main class="workspace">
+      <!-- Left/Center Main Whiteboard Canvas (~74%) -->
+      <section class="board-column" aria-label="60格S型蛇棋白板">
+        <div id="board-stage" class="board-stage"></div>
+      </section>
+
+      <!-- Right Interactive Control Sidebar (~26%, 290-360px) -->
+      <aside class="control-sidebar" aria-label="遊戲控制與玩家資訊">
+        <!-- Turn & Interactive Dice Panel -->
+        <section class="panel turn-panel">
+          <div id="turn-banner" class="turn-banner">
+            <div id="turn-avatar" class="turn-avatar">🎲</div>
+            <div class="turn-meta">
+              <div class="turn-meta-top">
+                <span class="turn-label">目前回合</span>
+                <span id="turn-tile-badge" class="turn-tile-badge">第 1 格</span>
+              </div>
+              <div class="turn-player-row">
+                <span id="turn-color-dot" class="color-dot"></span>
+                <strong id="turn-player-name" class="turn-player-name">尚未開始</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="dice-stage">
+            <button id="dice-btn" class="dice-3d" type="button" aria-label="點擊擲骰子" title="點擊擲骰子 (空白鍵)">
+              <div id="dice-face" class="dice-face face-1" data-value="1">
+                <span class="pip p1"></span>
+                <span class="pip p2"></span>
+                <span class="pip p3"></span>
+                <span class="pip p4"></span>
+                <span class="pip p5"></span>
+                <span class="pip p6"></span>
+                <span class="pip p7"></span>
+                <span class="pip p8"></span>
+                <span class="pip p9"></span>
+              </div>
+            </button>
+
+            <div class="dice-controls">
+              <p id="turn-guidance" class="turn-guidance">請先設定參加者即可開始遊戲！</p>
+              <div id="bounce-callout" class="bounce-callout hidden"></div>
+              <div class="turn-action-row">
+                <button id="btn-roll-dice" class="btn btn-primary btn-block" type="button">
+                  🎲 擲骰子
+                </button>
+                <button id="btn-auto-move" class="btn btn-success btn-block hidden" type="button">
+                  ✨ 自動移動棋子
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6-Player Roster Cards -->
+        <section class="panel roster-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">👥 玩家狀態 <span id="roster-count" class="count-pill">0/6</span></h2>
+            <button id="btn-quick-customize" class="btn-link" type="button">自訂棋子</button>
+          </div>
+          <div id="roster-list" class="roster-list" role="list"></div>
+        </section>
+
+        <!-- Live Activity Log -->
+        <section class="panel log-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">📜 活動紀錄</h2>
+            <span class="log-hint">本局足跡</span>
+          </div>
+          <div id="activity-log" class="activity-log" aria-live="polite"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       MODAL 1: Kid-Friendly Player Setup Lobby (2–6 Players)
+       ========================================================= -->
+  <div id="modal-lobby" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+    <div class="modal-card modal-lobby-card">
+      <div class="modal-header modal-lobby-header">
+        <div>
+          <h2 id="lobby-title" class="modal-title">👥 設定參加者（2–6 位小朋友）</h2>
+          <p class="modal-subtitle">60 格 S 型互動白板蛇棋・選好頭像與顏色，馬上同屏開玩！</p>
+        </div>
+        <button id="btn-close-lobby" class="modal-close hidden" type="button" aria-label="關閉視窗">✕</button>
+      </div>
+
+      <div class="lobby-body">
+        <div class="pane-toolbar">
+          <span class="pane-hint">點擊動物頭像或彩色圓點即可更換棋子，設定會自動記住喔！</span>
+          <div class="pane-toolbar-actions">
+            <button id="btn-reset-defaults" class="btn-link btn-reset-defaults" type="button" title="還原預設的 4 位玩家名單">
+              ↺ 恢復預設
+            </button>
+            <button id="btn-add-local-player" class="btn btn-secondary btn-sm" type="button">
+              ＋ 新增玩家
+            </button>
+          </div>
+        </div>
+
+        <div id="local-players-editor" class="local-players-editor"></div>
+
+        <!-- Inline Avatar Picker Popover (repositioned dynamically) -->
+        <div id="avatar-popover" class="avatar-popover hidden" role="listbox" aria-label="選擇玩家頭像"></div>
+      </div>
+
+      <div class="modal-footer">
+        <span id="lobby-count-hint" class="footer-hint">已設定 4 位玩家（支援 2～6 位同屏遊玩）</span>
+        <div class="footer-btns">
+          <button id="btn-lobby-resume-local" class="btn btn-ghost hidden" type="button">返回目前遊戲</button>
+          <button id="btn-start-local" class="btn btn-primary btn-lg" type="button">
+            🚀 開始蛇棋遊戲
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: Interactive 7-Card Action Modal (3D Flip)
+       ========================================================= -->
+  <div id="modal-card" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+    <div class="card-flip-scene">
+      <div id="card-flip-inner" class="card-flip-inner">
+        <!-- Back face during flip -->
+        <div class="card-face card-face-back">
+          <div class="card-back-pattern">
+            <span class="card-back-icon">🃏</span>
+            <span class="card-back-label">功能格抽卡中…</span>
+          </div>
+        </div>
+
+        <!-- Front face -->
+        <div class="card-face card-face-front">
+          <div id="card-modal-header" class="card-modal-header">
+            <div class="card-drawer-pill">
+              <span id="card-drawer-avatar">🐱</span>
+              <span id="card-drawer-name">玩家</span> 抽到任務卡！
+            </div>
+            <div id="card-modal-icon" class="card-big-icon">🃏</div>
+            <h2 id="card-modal-title" class="card-modal-title">任務卡</h2>
+          </div>
+
+          <div class="card-modal-body">
+            <p id="card-modal-desc" class="card-modal-desc"></p>
+            <div id="card-interactive-area" class="card-interactive-area"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: Snake Amulet Shield Modal
+       ========================================================= -->
+  <div id="modal-snake-shield" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="snake-shield-title">
+    <div class="modal-card modal-compact modal-shield">
+      <div class="shield-hero">
+        <span class="shield-hero-snake">🐍</span>
+        <span class="shield-hero-vs">⚡</span>
+        <span class="shield-hero-badge">🛡️</span>
+      </div>
+      <h2 id="snake-shield-title" class="modal-title text-center">觸發護身符保護！</h2>
+      <p id="snake-shield-desc" class="shield-desc"></p>
+      <div class="shield-actions">
+        <button id="btn-use-amulet" class="btn btn-success btn-lg btn-block" type="button">
+          🛡️ 使用護身符抵銷
+        </button>
+        <button id="btn-skip-amulet" class="btn btn-ghost btn-block" type="button">
+          保留貼紙，滑下去
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: Victory Celebration Modal
+       ========================================================= -->
+  <div id="modal-victory" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+    <div class="modal-card modal-victory-card">
+      <div class="victory-trophy">🏆</div>
+      <div id="victory-winner-badge" class="victory-winner-badge"></div>
+      <h2 id="victory-title" class="victory-title">恭喜奪冠！</h2>
+      <p id="victory-subtitle" class="victory-subtitle">率先精準抵達第 60 格終點！</p>
+
+      <div class="leaderboard-wrap">
+        <h3 class="leaderboard-heading">最終戰績排行</h3>
+        <ol id="victory-leaderboard" class="victory-leaderboard"></ol>
+      </div>
+
+      <div class="victory-actions">
+        <button id="btn-play-again" class="btn btn-primary btn-lg" type="button">
+          🔄 再玩一局（保留玩家）
+        </button>
+        <button id="btn-victory-lobby" class="btn btn-secondary btn-lg" type="button">
+          👥 重新設定玩家
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 5: Rules & Cards Reference Modal
+       ========================================================= -->
+  <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-card modal-rules-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="rules-title" class="modal-title">📖 遊戲規則與 7 張功能卡說明</h2>
+          <p class="modal-subtitle">60 格 S 型寬螢幕同屏互動白板蛇棋</p>
+        </div>
+        <button id="btn-close-rules" class="modal-close" type="button" aria-label="關閉規則視窗">✕</button>
+      </div>
+
+      <div class="rules-scroll-body">
+        <div class="rules-grid">
+          <div class="rule-block">
+            <h3>🗺️ 10×6 S 型 60 格棋盤</h3>
+            <p>起點為左下角 <strong>第 1 格</strong>，由左至右走到 10 後向上折返，依 S 型蛇行前進至左上角 <strong>第 60 格終點</strong>。寬螢幕 16:9 一覽無遺，不需縮放捲動。</p>
+          </div>
+
+          <div class="rule-block">
+            <h3>🔒 白板物件鎖定防誤觸</h3>
+            <p>棋盤底圖、60 個方格、梯子與蛇全部鎖定為不可選取與不可拖曳。大家只能操作 <strong>個人棋子</strong> 與 <strong>互動骰子</strong>，避免玩得太開心時不小心拖亂白板。</p>
+          </div>
+
+          <div class="rule-block rule-highlight">
+            <h3>⚡ 精準終點與倒退規則</h3>
+            <p>必須<strong>剛好擲出抵達第 60 格</strong>的點數才算獲勝！若點數超過 60，多出的步數會從 60 格<strong>往回倒退</strong>（例如在第 58 格擲出 5 點：58 → 59 → 60 → 59 → 58 → 57，停在第 57 格）。</p>
+          </div>
+
+          <div class="rule-block">
+            <h3>🪜 5 座梯子 ＆ 🐍 6 條蛇</h3>
+            <ul class="snake-ladder-summary">
+              <li><strong class="text-ladder">梯子（上升）</strong>：3→16、12→27、22→37、33→45、43→55（快速拉升進度，但不直接通往終點前高危區）。</li>
+              <li><strong class="text-snake">蛇（下滑）</strong>：14→6、24→17、35→26、48→34，以及終點前大魔王 <span class="danger-tag">56→44</span> 與 <span class="danger-tag">59→46</span>！</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="rules-cards-section">
+          <h3>🃏 11 個功能格（✨ 抽卡）＆ 7 張隨機任務卡</h3>
+          <p class="rules-cards-intro">停在標有「抽卡」的 11 個功能格（5, 10, 15, 20, 25, 30, 36, 40, 47, 52, 57）時，將隨機抽出以下 7 張任務卡之一：</p>
+          <div id="rules-cards-grid" class="rules-cards-grid"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-rules-ok" class="btn btn-primary" type="button">我知道了！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Scripts loaded in exact contract order -->
+  <script src="js/gameEngine.js"></script>
+  <script src="js/syncClient.js"></script>
+  <script src="js/boardRenderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,807 @@
+/* ==========================================================================
+   Collaborative Whiteboard Snakes & Ladders — 10x6 Board Styles (board.css)
+   Owned by: board
+   ========================================================================== */
+
+.board-whiteboard-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-frame {
+  --tile-size: 88px;
+  position: relative;
+  width: 100%;
+  max-width: min(100%, calc((100vh - 82px) * 10 / 6));
+  max-height: 100%;
+  background: #fdfefe;
+  border-radius: 18px;
+  padding: 10px 10px 22px 10px;
+  box-sizing: border-box;
+  border: 2px solid #cbd5e1;
+  box-shadow:
+    0 14px 34px rgba(15, 23, 42, 0.1),
+    0 3px 10px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Collaborative Whiteboard Surface (exact 10:6 coordinate system) */
+.board-surface {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 10 / 6;
+  border-radius: 12px;
+  overflow: visible;
+  background-color: #fcfdfb;
+  background-image: radial-gradient(#cbd5e1 1.1px, transparent 1.1px);
+  background-size: 16px 16px;
+  box-shadow: inset 0 0 0 1.5px #cbd5e1;
+}
+
+/* ==========================================================================
+   Object-Locked Layer (Background, 60 Tiles, Arrows, Ladders, Snakes)
+   Strictly non-interactive to prevent accidental drags by 6 participants
+   ========================================================================== */
+.board-locked-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+  z-index: 1;
+}
+
+.board-locked-layer * {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+}
+
+/* 10x6 Tile Grid */
+.board-grid-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  z-index: 1;
+}
+
+.board-tile {
+  position: relative;
+  box-sizing: border-box;
+  border-right: 1px solid rgba(148, 163, 184, 0.34);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.34);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+  overflow: hidden;
+}
+
+/* Soft pastel row-coded tints for instant S-row readability + whiteboard airiness */
+.board-tile.row-tint-0 { background-color: rgba(240, 253, 244, 0.72); }
+.board-tile.row-tint-0.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+.board-tile.row-tint-1 { background-color: rgba(240, 249, 255, 0.74); }
+.board-tile.row-tint-1.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+.board-tile.row-tint-2 { background-color: rgba(254, 252, 232, 0.72); }
+.board-tile.row-tint-2.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+.board-tile.row-tint-3 { background-color: rgba(250, 245, 255, 0.72); }
+.board-tile.row-tint-3.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+.board-tile.row-tint-4 { background-color: rgba(255, 247, 237, 0.74); }
+.board-tile.row-tint-4.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+.board-tile.row-tint-5 { background-color: rgba(254, 242, 242, 0.68); }
+.board-tile.row-tint-5.is-alt { background-color: rgba(255, 255, 255, 0.84); }
+
+/* Special Tiles */
+.board-tile.is-start {
+  background: linear-gradient(145deg, #dcfce7 0%, #bbf7d0 100%);
+  box-shadow: inset 0 0 0 2px rgba(22, 163, 74, 0.45);
+}
+
+.board-tile.is-finish {
+  background: linear-gradient(135deg, #fef9c3 0%, #fde047 55%, #fcd34d 100%);
+  box-shadow: inset 0 0 0 2.5px rgba(217, 119, 6, 0.75);
+}
+
+.board-tile.is-finish::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 65%
+  );
+  animation: boardFinishShimmer 3.6s ease-in-out infinite;
+}
+
+@keyframes boardFinishShimmer {
+  0%, 100% { transform: translateX(-65%) rotate(8deg); }
+  50% { transform: translateX(65%) rotate(8deg); }
+}
+
+.board-tile.is-action {
+  background: linear-gradient(145deg, rgba(254, 249, 195, 0.72) 0%, rgba(204, 251, 241, 0.74) 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(13, 148, 136, 0.35);
+}
+
+.board-tile.is-danger-snake {
+  box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.35);
+}
+
+/* Hover / Step Feedback States on Tiles */
+.board-tile.is-step-pulse {
+  background-color: rgba(56, 189, 248, 0.28) !important;
+  box-shadow: inset 0 0 0 2px rgba(14, 165, 233, 0.75);
+}
+
+.board-tile.is-drag-hover {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+  box-shadow: inset 0 0 0 2.5px rgba(79, 70, 229, 0.7);
+}
+
+.board-tile.is-drag-hover-valid {
+  background-color: rgba(34, 197, 94, 0.24) !important;
+  box-shadow: inset 0 0 0 3px #16a34a;
+}
+
+/* Tile Numbers (top-left, crisp & always legible) */
+.board-tile-num {
+  position: absolute;
+  top: clamp(2px, calc(var(--tile-size) * 0.045), 6px);
+  left: clamp(3px, calc(var(--tile-size) * 0.065), 8px);
+  font-size: clamp(9px, calc(var(--tile-size) * 0.145), 14px);
+  font-weight: 800;
+  line-height: 1;
+  color: #475569;
+  letter-spacing: -0.02em;
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-tile.is-start .board-tile-num {
+  color: #15803d;
+}
+
+.board-tile.is-finish .board-tile-num {
+  color: #92400e;
+  font-size: clamp(10px, calc(var(--tile-size) * 0.16), 15px);
+}
+
+.board-tile.is-action .board-tile-num {
+  color: #0f766e;
+}
+
+/* Special Tile Badges */
+.board-tile-badge {
+  position: absolute;
+  bottom: clamp(2px, calc(var(--tile-size) * 0.05), 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 1px clamp(3px, calc(var(--tile-size) * 0.06), 6px);
+  border-radius: 999px;
+  font-size: clamp(8px, calc(var(--tile-size) * 0.115), 11px);
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.board-tile-badge.badge-start {
+  background: #16a34a;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(22, 163, 74, 0.35);
+}
+
+.board-tile-badge.badge-finish {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #fffbeb;
+  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.35);
+}
+
+.board-tile-badge.badge-action {
+  background: rgba(255, 255, 255, 0.88);
+  color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.35);
+  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.12);
+}
+
+/* Subtle micro-tags at bottom-right of ladder base / snake head (rendered above SVG inside locked layer) */
+.board-hints-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.board-tile-hint {
+  align-self: end;
+  justify-self: end;
+  margin: 0 clamp(2px, calc(var(--tile-size) * 0.045), 5px) clamp(2px, calc(var(--tile-size) * 0.035), 4px) 0;
+  padding: 1px 4px;
+  border-radius: 6px;
+  font-size: clamp(7.5px, calc(var(--tile-size) * 0.1), 10px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  z-index: 3;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+}
+
+.board-tile-hint.hint-ladder {
+  background: rgba(254, 243, 199, 0.96);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.55);
+}
+
+.board-tile-hint.hint-snake {
+  background: rgba(254, 226, 226, 0.96);
+  color: #991b1b;
+  border: 1px solid rgba(220, 38, 38, 0.5);
+}
+
+.board-tile-hint.hint-danger {
+  background: rgba(220, 38, 38, 0.96);
+  color: #fef2f2;
+  border: 1px solid rgba(127, 29, 29, 0.65);
+}
+
+/* Subtle row direction cue on normal tiles */
+.board-tile-dir {
+  position: absolute;
+  top: clamp(2px, calc(var(--tile-size) * 0.045), 5px);
+  right: clamp(3px, calc(var(--tile-size) * 0.06), 7px);
+  font-size: clamp(8px, calc(var(--tile-size) * 0.115), 11px);
+  font-weight: 700;
+  color: rgba(100, 116, 139, 0.38);
+  line-height: 1;
+  z-index: 2;
+}
+
+.board-tile-dir.is-turn {
+  color: rgba(71, 85, 105, 0.6);
+  font-weight: 900;
+}
+
+/* SVG Artwork Layer (S-path arrows, Ladders, Snakes) */
+.board-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+}
+
+/* Frame Footer Lock Watermark */
+.board-lock-watermark {
+  position: absolute;
+  bottom: 3px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-frame-legend {
+  position: absolute;
+  bottom: 3px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* ==========================================================================
+   Guided Move Path & Target Highlight Layer (Above Locked Layer, Below Tokens)
+   ========================================================================== */
+.board-target-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.board-path-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.board-path-line {
+  fill: none;
+  stroke: #0284c7;
+  stroke-width: 4.5;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+  animation: boardPathDash 0.9s linear infinite;
+}
+
+.board-path-line.is-bounced {
+  stroke: #f59e0b;
+}
+
+@keyframes boardPathDash {
+  to { stroke-dashoffset: -30; }
+}
+
+.board-path-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(12px, calc(var(--tile-size) * 0.19), 18px);
+  height: clamp(12px, calc(var(--tile-size) * 0.19), 18px);
+  border-radius: 50%;
+  background: rgba(14, 165, 233, 0.92);
+  color: #ffffff;
+  font-size: clamp(8px, calc(var(--tile-size) * 0.11), 11px);
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+  border: 1.5px solid #ffffff;
+  pointer-events: none;
+  animation: boardDotPop 0.35s ease backwards;
+}
+
+.board-path-dot.is-bounce-peak {
+  background: #f59e0b;
+  width: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: clamp(8px, calc(var(--tile-size) * 0.115), 11px);
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+}
+
+.board-path-dot.is-bounce-step {
+  background: rgba(245, 158, 11, 0.92);
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.45);
+}
+
+@keyframes boardDotPop {
+  from { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+
+/* Interactive Clickable Target Tile Hotspot */
+.board-target-hotspot {
+  position: absolute;
+  width: 10%;
+  height: 16.6667%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 3px solid #10b981;
+  background: rgba(16, 185, 129, 0.18);
+  box-shadow:
+    0 0 0 0 rgba(16, 185, 129, 0.6),
+    inset 0 0 12px rgba(16, 185, 129, 0.25);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 6;
+  animation: boardTargetPulse 1.35s ease-in-out infinite;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.board-target-hotspot:hover {
+  background: rgba(16, 185, 129, 0.28);
+  transform: scale(1.03);
+}
+
+.board-target-hotspot.is-bounced {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+  box-shadow:
+    0 0 0 0 rgba(245, 158, 11, 0.6),
+    inset 0 0 12px rgba(245, 158, 11, 0.25);
+  animation-name: boardTargetPulseWarn;
+}
+
+@keyframes boardTargetPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(16, 185, 129, 0.55),
+      inset 0 0 12px rgba(16, 185, 129, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(16, 185, 129, 0),
+      inset 0 0 16px rgba(16, 185, 129, 0.36);
+  }
+}
+
+@keyframes boardTargetPulseWarn {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(245, 158, 11, 0.55),
+      inset 0 0 12px rgba(245, 158, 11, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(245, 158, 11, 0),
+      inset 0 0 16px rgba(245, 158, 11, 0.36);
+  }
+}
+
+.board-target-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #065f46;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(6, 95, 70, 0.35);
+  pointer-events: none;
+  z-index: 15;
+}
+
+.board-target-hotspot.is-bounced .board-target-tooltip {
+  background: #b45309;
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.35);
+}
+
+.board-target-hotspot.tooltip-below .board-target-tooltip {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.board-target-hotspot.tooltip-left .board-target-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.board-target-hotspot.tooltip-right .board-target-tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* ==========================================================================
+   Interactive Player Tokens Layer (< 1/4 of Tile Area!)
+   ========================================================================== */
+.board-tokens-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Token container sized to ~29% x 29% of tile (< 9% of tile area, well under 1/4!) */
+.board-token {
+  position: absolute;
+  width: clamp(20px, calc(var(--tile-size) * 0.29), 34px);
+  height: clamp(20px, calc(var(--tile-size) * 0.29), 34px);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  z-index: 12;
+  transition:
+    left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.16s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: left, top, transform;
+}
+
+.board-token:hover {
+  z-index: 25;
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.board-token.is-current-turn {
+  z-index: 20;
+}
+
+.board-token.is-dragging {
+  cursor: grabbing;
+  z-index: 50;
+  transition: none !important;
+  transform: translate(-50%, -56%) scale(1.18);
+}
+
+.board-token.is-remote-dragging {
+  z-index: 45;
+  transition: left 0.08s linear, top 0.08s linear;
+  transform: translate(-50%, -54%) scale(1.12);
+}
+
+.board-token.is-hopping {
+  z-index: 40;
+  transition:
+    left 0.15s cubic-bezier(0.3, 0.9, 0.4, 1),
+    top 0.15s cubic-bezier(0.3, 0.9, 0.4, 1),
+    transform 0.15s ease;
+  transform: translate(-50%, -68%) scale(1.14);
+}
+
+.board-token.is-climbing {
+  z-index: 42;
+  transition:
+    left 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.25s ease;
+  transform: translate(-50%, -58%) scale(1.18);
+}
+
+.board-token.is-sliding {
+  z-index: 42;
+  transition:
+    left 0.46s cubic-bezier(0.45, 0, 0.55, 1),
+    top 0.46s cubic-bezier(0.45, 0, 0.55, 1),
+    transform 0.25s ease;
+  transform: translate(-50%, -50%) rotate(-12deg) scale(1.06);
+}
+
+/* Pulsing Current-Turn Halo Ring */
+.board-token-halo {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2.5px solid var(--token-color, #2563eb);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.board-token.is-current-turn .board-token-halo {
+  opacity: 1;
+  animation: boardTurnHalo 1.4s ease-out infinite;
+}
+
+@keyframes boardTurnHalo {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.95;
+  }
+  70% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+/* Main Circular Colored Token Body */
+.board-token-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--token-color, #1e88e5);
+  border: 2.5px solid #ffffff;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 3px 8px rgba(15, 23, 42, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.18);
+}
+
+.board-token.is-dragging .board-token-disc {
+  box-shadow:
+    0 10px 20px rgba(15, 23, 42, 0.34),
+    0 0 0 3px rgba(255, 255, 255, 0.85),
+    inset 0 2px 3px rgba(255, 255, 255, 0.4);
+}
+
+.board-token.is-frozen .board-token-disc {
+  box-shadow:
+    0 0 0 2.5px #38bdf8,
+    0 3px 8px rgba(14, 165, 233, 0.45);
+}
+
+.board-token-avatar {
+  font-size: clamp(12px, calc(var(--tile-size) * 0.175), 20px);
+  line-height: 1;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+  pointer-events: none;
+}
+
+/* Compact Attached Name Tag Pill */
+.board-token-label {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: clamp(34px, calc(var(--tile-size) * 0.48), 58px);
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #ffffff;
+  font-size: clamp(7.5px, calc(var(--tile-size) * 0.095), 10px);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.26);
+  pointer-events: none;
+  text-align: center;
+}
+
+/* Crowded tile (4–6 tokens on same tile): compact disc & tighter label so zero overlap */
+.board-token.is-crowded {
+  width: clamp(18px, calc(var(--tile-size) * 0.255), 29px);
+  height: clamp(18px, calc(var(--tile-size) * 0.255), 29px);
+}
+
+.board-token.is-crowded .board-token-disc {
+  border-width: 2px;
+}
+
+.board-token.is-crowded .board-token-avatar {
+  font-size: clamp(10px, calc(var(--tile-size) * 0.15), 17px);
+}
+
+.board-token.is-crowded .board-token-label {
+  max-width: clamp(22px, calc(var(--tile-size) * 0.285), 31px);
+  padding: 0 3px;
+  font-size: clamp(6.5px, calc(var(--tile-size) * 0.082), 9px);
+  line-height: 1.2;
+}
+
+.board-token.is-current-turn .board-token-label {
+  background: var(--token-color, #1e88e5);
+  border-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+}
+
+/* Mini Status Stickers on Token */
+.board-token-badges {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+.board-token-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+
+.board-token-mini-badge.badge-amulet {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.board-token-mini-badge.badge-frozen {
+  border-color: #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.board-token-mini-badge.badge-hitch {
+  border-color: #0d9488;
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+/* Remote Drag Floating Tag */
+.board-token-remote-tag {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+  pointer-events: none;
+}
+
+/* Winner Celebration Crown on Token */
+.board-token-crown {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(11px, calc(var(--tile-size) * 0.16), 16px);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+  animation: boardCrownBounce 1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes boardCrownBounce {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+
+/* Responsive tweaks for smaller screens */
+@media (max-width: 960px) {
+  .board-frame {
+    padding: 6px 6px 20px 6px;
+    border-radius: 12px;
+  }
+  .board-frame-legend {
+    display: none;
+  }
+}
